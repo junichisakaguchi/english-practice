@@ -1,4 +1,5 @@
- <!doctype html>
+
+<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -27,10 +28,9 @@ label{cursor:pointer}
 </head>
 <body>
 <h1>瞬間英作文</h1>
-<p id="status"></p>
+<p id="status" role="status"></p>
 <label>教材JSON <input type="file" id="file" accept=".json"></label>
 <p id="stats"></p>
-
 <section>
 <strong>出題モード</strong>
 <select id="mode">
@@ -49,9 +49,9 @@ label{cursor:pointer}
 <div id="unitList"></div>
 <p id="selectedCount"></p>
 </div>
-<button id="begin" class="primary">練習開始</button>
+<button id="begin" class="primary">新しく練習開始</button>
+<button id="resume" hidden>前回の続きから再開</button>
 </section>
-
 <section>
 <small id="progress"></small>
 <p id="question"></p>
@@ -80,27 +80,30 @@ label{cursor:pointer}
 </div>
 <div id="ratings" hidden></div>
 </section>
-
-<button id="export">履歴・復習データを保存</button>
+<section>
+<strong>学習データ管理</strong>
+<p><small>回答するたびに自動保存されます。</small></p>
+<button id="export">全データをバックアップ</button>
+<p>バックアップから復元</p>
+<input type="file" id="restore" accept=".json">
+<p><small>復元すると現在のデータが置き換わります。</small></p>
+</section>
 <p><small>FSRS・目標保持率90%。学習データはこのブラウザ内に保存されます。</small></p>
-
 <script type="module">
 const $=id=>document.getElementById(id);
 const key='english-practice-v1';
 const day=86400000;
-
+const modes=['unit','random','multi','all','due'];
 const {fsrs,createEmptyCard}=await import(
 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/+esm'
 ).catch(e=>{
-$('status').textContent='FSRSの読み込みに失敗しました。通信を確認して再読み込みしてください。';
+$('status').textContent='FSRSの読み込みに失敗しました。再読み込みしてください。';
 throw e;
 });
-
 const engine=fsrs({
 request_retention:0.9,
 enable_fuzz:false
 });
-
 function schedule(c,g,now){
 const date=new Date(now);
 const card=c?.fsrsCard?{
@@ -109,7 +112,6 @@ due:new Date(c.fsrsCard.due),
 last_review:c.fsrsCard.last_review?
 new Date(c.fsrsCard.last_review):undefined
 }:createEmptyCard(date);
-
 const next=engine.repeat(card,date)[g].card;
 return {
 fsrsCard:next,
@@ -117,49 +119,60 @@ due:next.due.getTime(),
 interval:Math.max(0,(next.due.getTime()-now)/day)
 };
 }
-
 let saved={};
 try{
-saved=JSON.parse(localStorage.getItem(key)||'{}');
+saved=JSON.parse(localStorage.getItem(key)||'{}')||{};
 }catch(e){}
-
 let data=saved.data||[
 {id:'demo1',unit:'動作確認',ja:'私は毎朝コーヒーを飲みます。',en:'I drink coffee every morning.'},
 {id:'demo2',unit:'動作確認',ja:'彼女は今日忙しいです。',en:'She is busy today.'}
 ];
-
 let history=saved.history||[];
 let cards=Object.fromEntries(
 Object.entries(saved.cards||{}).filter(([k,v])=>v.fsrsCard)
 );
-
 let settings=saved.settings||{};
+let pending=saved.session||null;
 let queue=[],i=0,start=0,shown=0;
 let mode='unit';
 let audioToken=0;
 let activeUtterance=null;
-
 const id=q=>q.id||q.unit+'|'+q.ja;
-
 $('accent').value=settings.accent||'en-US';
 $('repeat').value=settings.repeat||'1';
 $('auto').checked=settings.auto!==false;
 
-function save(){
-try{
+function snapshot(){
 settings={
 accent:$('accent').value,
 repeat:$('repeat').value,
 auto:$('auto').checked
 };
-localStorage.setItem(key,JSON.stringify({
-data,history,cards,settings
-}));
+return {
+version:2,
+data,history,cards,settings,
+session:pending
+};
+}
+
+function save(){
+try{
+localStorage.setItem(key,JSON.stringify(snapshot()));
 return true;
 }catch(e){
-$('status').textContent='端末への保存に失敗しました';
+$('status').textContent='端末への保存に失敗しました。バックアップを保存してください。';
 return false;
 }
+}
+
+function checkpoint(){
+pending=i<queue.length?{
+mode,
+ids:queue.map(id),
+i
+}:null;
+$('resume').hidden=!pending;
+return save();
 }
 
 function stats(){
@@ -196,15 +209,11 @@ data.filter(q=>units.includes(q.unit)).length+
 function init(){
 let old=$('unit').value;
 let units=[...new Set(data.map(q=>q.unit))];
-
 $('unit').replaceChildren(
 ...units.map(u=>new Option(u,u))
 );
-
 if(units.includes(old))$('unit').value=old;
-
 $('unitList').replaceChildren();
-
 units.forEach(u=>{
 let label=document.createElement('label');
 label.className='unitRow';
@@ -217,10 +226,21 @@ label.append(input,document.createTextNode(
 ));
 $('unitList').append(label);
 });
-
 updateCount();
 updateMode();
-load();
+if(!resumeSession()){
+pending=null;
+queue=[];
+i=0;
+stats();
+$('progress').textContent='練習を開始してください';
+$('question').textContent='出題モードを選択してください。';
+$('reveal').hidden=true;
+$('answer').hidden=true;
+$('ratings').hidden=true;
+$('audio').hidden=true;
+$('resume').hidden=true;
+}
 }
 
 function updateMode(){
@@ -228,14 +248,12 @@ let m=$('mode').value;
 $('singleUnit').hidden=!['unit','random'].includes(m);
 $('multiUnit').hidden=m!=='multi';
 }
-
 $('mode').onchange=updateMode;
 
 $('selectAll').onclick=()=>{
 $('unitList').querySelectorAll('input').forEach(x=>x.checked=true);
 updateCount();
 };
-
 $('clearAll').onclick=()=>{
 $('unitList').querySelectorAll('input').forEach(x=>x.checked=false);
 updateCount();
@@ -244,17 +262,14 @@ updateCount();
 function load(){
 let m=$('mode').value;
 let selected=selectedUnits();
-
 if(m==='multi'&&!selected.length){
 $('status').textContent='対象単元を選択してください。';
 return;
 }
-
 stopAudio();
 $('status').textContent='';
 mode=m;
 i=0;
-
 if(m==='due'){
 queue=data.filter(q=>cards[id(q)]?.due<=Date.now())
 .sort((a,b)=>cards[id(a)].due-cards[id(b)].due);
@@ -266,72 +281,98 @@ queue=shuffle(data.filter(q=>selected.includes(q.unit)));
 queue=data.filter(q=>q.unit===$('unit').value);
 if(m==='random')queue=shuffle(queue);
 }
-
+checkpoint();
 show();
 }
 
-$('begin').onclick=load;
+function resumeSession(){
+if(!pending||
+!Array.isArray(pending.ids)||
+!Number.isInteger(pending.i)||
+pending.i<0||
+pending.i>=pending.ids.length||
+!modes.includes(pending.mode))return false;
+const lookup=new Map(data.map(q=>[id(q),q]));
+const restored=pending.ids.map(k=>lookup.get(k));
+if(restored.some(q=>!q))return false;
+queue=restored;
+i=pending.i;
+mode=pending.mode;
+$('mode').value=mode;
+if(['unit','random'].includes(mode)){
+$('unit').value=queue[i].unit;
+}
+if(mode==='multi'){
+const units=new Set(queue.map(q=>q.unit));
+$('unitList').querySelectorAll('input').forEach(x=>{
+x.checked=units.has(x.value);
+});
+}
+updateMode();
+updateCount();
+show();
+$('resume').hidden=false;
+return true;
+}
+
+$('begin').onclick=()=>{
+if(pending&&!confirm('現在の練習を終了して新しく開始しますか？'))return;
+load();
+};
+
+$('resume').onclick=()=>{
+if(resumeSession()){
+$('status').textContent='前回の続きから再開しました。';
+}
+};
 
 function stopAudio(){
 audioToken++;
-if(window.speechSynthesis){
-speechSynthesis.cancel();
-}
+if(window.speechSynthesis)speechSynthesis.cancel();
 activeUtterance=null;
 }
 
 function playAudio(){
 let q=queue[i];
 if(!q)return;
-
 if(!window.speechSynthesis){
 $('status').textContent='このブラウザは音声再生に対応していません。';
 return;
 }
-
 stopAudio();
-
 const token=audioToken;
 let remaining=Number($('repeat').value);
 let lang=$('accent').value;
-
 function playNext(){
 if(token!==audioToken||remaining<=0)return;
 remaining--;
-
 let u=new SpeechSynthesisUtterance(q.en);
 activeUtterance=u;
 u.lang=lang;
 u.rate=1;
 u.pitch=1;
 u.volume=1;
-
 let voices=speechSynthesis.getVoices();
 let voice=voices.find(v=>v.lang===lang);
 if(voice)u.voice=voice;
-
 u.onend=()=>{
 if(token===audioToken&&remaining>0){
 setTimeout(playNext,500);
 }
 };
-
 u.onerror=e=>{
 if(token!==audioToken)return;
 if(e.error!=='canceled'&&e.error!=='interrupted'){
 $('status').textContent='音声を再生できませんでした。再生ボタンを押してください。';
 }
 };
-
 speechSynthesis.speak(u);
 }
-
 playNext();
 }
 
 $('speak').onclick=playAudio;
 $('stop').onclick=stopAudio;
-
 ['accent','repeat','auto'].forEach(k=>{
 $(k).onchange=()=>{
 stopAudio();
@@ -342,36 +383,30 @@ save();
 function show(){
 stopAudio();
 stats();
-
 let q=queue[i];
-
 $('progress').textContent=q?
-q.unit+' ／ '+(i+1)+' / '+queue.length:'完了';
-
+(['unit','random'].includes(mode)?q.unit+' ／ ':'')+
+(i+1)+' / '+queue.length:'完了';
 $('question').textContent=q?q.ja:
-(mode==='due'?'期限到来の復習はありません。':'練習終了！');
-
+(mode==='due'&&!queue.length?
+'期限到来の復習はありません。':'練習終了！');
 $('answer').hidden=true;
 $('ratings').hidden=true;
 $('audio').hidden=true;
 $('reveal').hidden=!q;
-
 start=Date.now();
 }
 
 $('reveal').onclick=()=>{
 let q=queue[i];
 if(!q)return;
-
 shown=Date.now();
 $('answer').textContent=q.en;
 $('answer').hidden=false;
 $('ratings').hidden=false;
 $('audio').hidden=false;
 $('reveal').hidden=true;
-
 if($('auto').checked)playAudio();
-
 [...$('ratings').children].forEach((b,n)=>{
 b.textContent=labels[n]+' · '+
 formatInterval(schedule(cards[id(q)],n+1,shown).interval);
@@ -394,17 +429,12 @@ const labels=[
 labels.forEach((label,n)=>{
 let b=document.createElement('button');
 b.textContent=label;
-
 b.onclick=()=>{
 let q=queue[i];
 if(!q||$('ratings').hidden)return;
-
 stopAudio();
-
 let now=Date.now(),k=id(q);
-
 cards[k]=schedule(cards[k],n+1,now);
-
 history.push({
 id:k,
 unit:q.unit,
@@ -415,44 +445,80 @@ date:new Date(now).toISOString(),
 due:new Date(cards[k].due).toISOString(),
 mode:mode
 });
-
-save();
 i++;
+checkpoint();
 show();
 };
-
 $('ratings').append(b);
 });
+
+function validData(d){
+return Array.isArray(d)&&d.length>0&&
+d.every(x=>x&&['unit','ja','en'].every(k=>
+typeof x[k]==='string'))&&
+new Set(d.map(id)).size===d.length;
+}
 
 $('file').onchange=async()=>{
 try{
 let d=JSON.parse(await $('file').files[0].text());
-
-if(!Array.isArray(d)||!d.length||
-!d.every(x=>['unit','ja','en'].every(k=>typeof x[k]==='string'))||
-new Set(d.map(id)).size!==d.length)throw Error();
-
+if(!validData(d))throw Error();
+stopAudio();
 data=d;
 $('mode').value='unit';
-let ok=save();
 init();
-if(ok)$('status').textContent=d.length+'問を読み込みました';
-
+if(save())$('status').textContent=d.length+'問を読み込みました';
 }catch(e){
 $('status').textContent='教材JSONの形式が正しくありません';
+}finally{
+$('file').value='';
 }
 };
 
 $('export').onclick=()=>{
 let a=document.createElement('a');
 let url=URL.createObjectURL(new Blob(
-[JSON.stringify({history,cards},null,2)],
+[JSON.stringify(snapshot(),null,2)],
 {type:'application/json'}
 ));
 a.href=url;
-a.download='english-history.json';
+a.download='english-backup-'+
+new Date().toISOString().slice(0,10)+'.json';
 a.click();
 setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
+$('restore').onchange=async()=>{
+try{
+let b=JSON.parse(await $('restore').files[0].text());
+let d=b.data??data;
+if(!validData(d)||
+!Array.isArray(b.history)||
+!b.cards||
+typeof b.cards!=='object'||
+Array.isArray(b.cards)||
+!Object.values(b.cards).every(c=>
+c&&c.fsrsCard&&
+Number.isFinite(c.due)&&
+Number.isFinite(Date.parse(c.fsrsCard.due))
+))throw Error();
+if(!confirm('現在の学習データを置き換えます。必要に応じて先にバックアップを保存してください。復元しますか？'))return;
+const next={
+version:2,
+data:d,
+history:b.history,
+cards:b.cards,
+settings:b.settings||settings,
+session:b.session||null
+};
+localStorage.setItem(key,JSON.stringify(next));
+stopAudio();
+location.reload();
+}catch(e){
+$('status').textContent='復元に失敗しました。ファイル形式や保存容量を確認してください。';
+}finally{
+$('restore').value='';
+}
 };
 
 init();
