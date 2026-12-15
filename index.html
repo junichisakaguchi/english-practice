@@ -1,0 +1,109 @@
+ <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>瞬間英作文</title>
+<style>
+body{font-family:system-ui;background:#f4f6fa;color:#182235;max-width:600px;margin:auto;padding:24px}
+section{background:white;border-radius:16px;padding:24px;margin:20px 0}
+button,select,input{font:inherit;padding:12px;margin:5px 0;max-width:100%}
+button{background:white;border:1px solid #aab3c2;border-radius:10px}
+#ratings button{width:48%}
+#question,#answer{font-size:23px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>瞬間英作文</h1>
+<p>教材・学習履歴は端末内に保存します。</p>
+<input type="file" id="file" accept=".json">
+<p id="status"></p>
+<select id="unit"></select>
+<section>
+<small id="progress"></small>
+<p id="question"></p>
+<button id="reveal">正解を表示</button>
+<p id="answer" hidden></p>
+<div id="ratings" hidden></div>
+</section>
+<button id="reset">単元の最初から</button>
+<button id="export">学習履歴を出力</button>
+<script>
+const $=id=>document.getElementById(id);
+const key="english-practice-v1";
+let saved={};
+try{saved=JSON.parse(localStorage.getItem(key)||"{}")}catch(e){}
+let data=saved.data||[
+{unit:"動作確認",ja:"私は毎朝コーヒーを飲みます。",en:"I drink coffee every morning."},
+{unit:"動作確認",ja:"彼女は今日忙しいです。",en:"She is busy today."}
+];
+let history=saved.history||[];
+let queue=[],i=0,start=0,shown=0;
+function save(){
+try{
+localStorage.setItem(key,JSON.stringify({data,history}));
+return true;
+}catch(e){
+$("status").textContent="保存に失敗しました";
+return false;
+}}
+function init(){
+let units=[...new Set(data.map(x=>x.unit))];
+$("unit").replaceChildren(...units.map(u=>new Option(u,u)));
+load();
+}
+function load(){
+queue=data.filter(x=>x.unit===$("unit").value);
+i=0;
+show();
+}
+function show(){
+let q=queue[i];
+$("progress").textContent=q?(i+1)+" / "+queue.length:"完了";
+$("question").textContent=q?q.ja:"この単元は終了しました";
+$("answer").hidden=true;
+$("ratings").hidden=true;
+$("reveal").hidden=!q;
+start=Date.now();
+}
+$("reveal").onclick=()=>{
+shown=Date.now();
+$("answer").textContent=queue[i].en;
+$("answer").hidden=false;
+$("ratings").hidden=false;
+$("reveal").hidden=true;
+};
+["× 出なかった","△ 迷った","○ すらすら","◎ 即答"].forEach((label,n)=>{
+let b=document.createElement("button");
+b.textContent=label;
+b.onclick=()=>{
+let q=queue[i];
+history.push({unit:q.unit,ja:q.ja,rating:n+1,seconds:(shown-start)/1000,date:new Date().toISOString()});
+save();
+i++;
+show();
+};
+$("ratings").append(b);
+});
+$("unit").onchange=load;
+$("reset").onclick=load;
+$("file").onchange=async()=>{
+try{
+let d=JSON.parse(await $("file").files[0].text());
+if(!Array.isArray(d)||!d.length||!d.every(x=>["unit","ja","en"].every(k=>typeof x[k]==="string")))throw Error();
+data=d;
+if(save())$("status").textContent=d.length+"問を読み込みました";
+init();
+}catch(e){
+$("status").textContent="教材の形式が正しくありません";
+}};
+$("export").onclick=()=>{
+let a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([JSON.stringify(history,null,2)],{type:"application/json"}));
+a.download="english-history.json";
+a.click();
+};
+init();
+</script>
+</body>
+</html>
