@@ -1,107 +1,162 @@
- <!DOCTYPE html>
+ <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>瞬間英作文</title>
 <style>
-body{font-family:system-ui;background:#f4f6fa;color:#182235;max-width:600px;margin:auto;padding:24px}
-section{background:white;border-radius:16px;padding:24px;margin:20px 0}
+body{font:17px system-ui;background:#f4f6fa;color:#182235;max-width:600px;margin:auto;padding:20px}
+section{background:white;border-radius:16px;padding:22px;margin:16px 0}
 button,select,input{font:inherit;padding:12px;margin:5px 0;max-width:100%}
 button{background:white;border:1px solid #aab3c2;border-radius:10px}
 #ratings button{width:48%}
 #question,#answer{font-size:23px;line-height:1.6}
+small{color:#526174}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <h1>瞬間英作文</h1>
-<p>教材・学習履歴は端末内に保存します。</p>
-<input type="file" id="file" accept=".json">
 <p id="status"></p>
+<label>教材JSON <input type="file" id="file" accept=".json"></label>
+<p id="stats"></p>
 <select id="unit"></select>
+<button id="due">期限到来の復習</button>
+<button id="reset">単元練習</button>
 <section>
 <small id="progress"></small>
 <p id="question"></p>
 <button id="reveal">正解を表示</button>
 <p id="answer" hidden></p>
+<button id="speak" hidden>英文を読み上げる</button>
 <div id="ratings" hidden></div>
 </section>
-<button id="reset">単元の最初から</button>
-<button id="export">学習履歴を出力</button>
-<script>
-const $=id=>document.getElementById(id);
-const key="english-practice-v1";
+<button id="export">履歴・復習データを保存</button>
+<p><small>ts-fsrs（目標保持率90%）。データはこのブラウザ内に保存。</small></p>
+<script type="module">
+const $=id=>document.getElementById(id),key='english-practice-v1',day=86400000;
+const {fsrs,createEmptyCard}=await import('https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/+esm').catch(e=>{
+document.getElementById('status').textContent='FSRSの読み込みに失敗しました。通信を確認して再読み込みしてください。';
+throw e
+});
+const engine=fsrs({request_retention:0.9,enable_fuzz:false});
+function schedule(c,g,now){
+const date=new Date(now);
+const card=c?.fsrsCard?{
+...c.fsrsCard,
+due:new Date(c.fsrsCard.due),
+last_review:c.fsrsCard.last_review?new Date(c.fsrsCard.last_review):undefined
+}:createEmptyCard(date);
+const next=engine.repeat(card,date)[g].card;
+return {
+fsrsCard:next,
+due:next.due.getTime(),
+interval:Math.max(0,(next.due.getTime()-now)/day)
+}
+}
 let saved={};
-try{saved=JSON.parse(localStorage.getItem(key)||"{}")}catch(e){}
+try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
 let data=saved.data||[
-{unit:"動作確認",ja:"私は毎朝コーヒーを飲みます。",en:"I drink coffee every morning."},
-{unit:"動作確認",ja:"彼女は今日忙しいです。",en:"She is busy today."}
-];
-let history=saved.history||[];
-let queue=[],i=0,start=0,shown=0;
+{id:'demo1',unit:'動作確認',ja:'私は毎朝コーヒーを飲みます。',en:'I drink coffee every morning.'},
+{id:'demo2',unit:'動作確認',ja:'彼女は今日忙しいです。',en:'She is busy today.'}
+],
+history=saved.history||[],
+cards=Object.fromEntries(Object.entries(saved.cards||{}).filter(([k,v])=>v.fsrsCard)),
+queue=[],i=0,start=0,shown=0,mode='unit';
+const id=q=>q.id||q.unit+'|'+q.ja;
 function save(){
 try{
-localStorage.setItem(key,JSON.stringify({data,history}));
-return true;
+localStorage.setItem(key,JSON.stringify({data,history,cards}));
+return true
 }catch(e){
-$("status").textContent="保存に失敗しました";
-return false;
+$('status').textContent='端末への保存に失敗しました';
+return false
 }}
-function init(){
-let units=[...new Set(data.map(x=>x.unit))];
-$("unit").replaceChildren(...units.map(u=>new Option(u,u)));
-load();
+function stats(){
+let now=Date.now();
+$('stats').textContent='教材 '+data.length+'問 ／ 学習済 '+data.filter(q=>cards[id(q)]).length+'問 ／ 復習期限到来 '+data.filter(q=>cards[id(q)]?.due<=now).length+'問'
 }
-function load(){
-queue=data.filter(x=>x.unit===$("unit").value);
+function init(){
+let old=$('unit').value;
+$('unit').replaceChildren(...[...new Set(data.map(x=>x.unit))].map(u=>new Option(u,u)));
+if([...$('unit').options].some(o=>o.value===old))$('unit').value=old;
+load('unit')
+}
+function load(m){
+mode=m;
 i=0;
-show();
+queue=m==='due'?data.filter(q=>cards[id(q)]?.due<=Date.now()).sort((a,b)=>cards[id(a)].due-cards[id(b)].due):data.filter(q=>q.unit===$('unit').value);
+show()
 }
 function show(){
+stats();
 let q=queue[i];
-$("progress").textContent=q?(i+1)+" / "+queue.length:"完了";
-$("question").textContent=q?q.ja:"この単元は終了しました";
-$("answer").hidden=true;
-$("ratings").hidden=true;
-$("reveal").hidden=!q;
-start=Date.now();
+$('progress').textContent=q?(i+1)+' / '+queue.length:'完了';
+$('question').textContent=q?q.ja:(mode==='due'?'期限到来の復習はありません。':'この単元は終了しました。');
+$('answer').hidden=$('ratings').hidden=$('speak').hidden=true;
+$('reveal').hidden=!q;
+start=Date.now()
 }
-$("reveal").onclick=()=>{
+$('reveal').onclick=()=>{
+let q=queue[i];
+if(!q)return;
 shown=Date.now();
-$("answer").textContent=queue[i].en;
-$("answer").hidden=false;
-$("ratings").hidden=false;
-$("reveal").hidden=true;
+$('answer').textContent=q.en;
+$('answer').hidden=$('ratings').hidden=$('speak').hidden=false;
+$('reveal').hidden=true;
+[...$('ratings').children].forEach((b,n)=>b.textContent=labels[n]+' · '+formatInterval(schedule(cards[id(q)],n+1,shown).interval))
 };
-["× 出なかった","△ 迷った","○ すらすら","◎ 即答"].forEach((label,n)=>{
-let b=document.createElement("button");
+function formatInterval(d){
+return d<1?Math.max(1,Math.round(d*1440))+'分':Math.round(d)+'日'
+}
+const labels=['× 出なかった','△ 迷った','○ すらすら','◎ 即答'];
+labels.forEach((label,n)=>{
+let b=document.createElement('button');
 b.textContent=label;
 b.onclick=()=>{
 let q=queue[i];
-history.push({unit:q.unit,ja:q.ja,rating:n+1,seconds:(shown-start)/1000,date:new Date().toISOString()});
+if(!q||$('ratings').hidden)return;
+let now=Date.now(),k=id(q);
+cards[k]=schedule(cards[k],n+1,now);
+history.push({
+id:k,
+unit:q.unit,
+ja:q.ja,
+rating:n+1,
+seconds:(shown-start)/1000,
+date:new Date(now).toISOString(),
+due:new Date(cards[k].due).toISOString()
+});
 save();
 i++;
-show();
+show()
 };
-$("ratings").append(b);
+$('ratings').append(b)
 });
-$("unit").onchange=load;
-$("reset").onclick=load;
-$("file").onchange=async()=>{
+$('speak').onclick=()=>{
+if(!window.speechSynthesis)return;
+let u=new SpeechSynthesisUtterance(queue[i].en);
+u.lang='en-US';
+speechSynthesis.speak(u)
+};
+$('unit').onchange=()=>load('unit');
+$('reset').onclick=()=>load('unit');
+$('due').onclick=()=>load('due');
+$('file').onchange=async()=>{
 try{
-let d=JSON.parse(await $("file").files[0].text());
-if(!Array.isArray(d)||!d.length||!d.every(x=>["unit","ja","en"].every(k=>typeof x[k]==="string")))throw Error();
+let d=JSON.parse(await $('file').files[0].text());
+if(!Array.isArray(d)||!d.length||!d.every(x=>['unit','ja','en'].every(k=>typeof x[k]==='string'))||new Set(d.map(id)).size!==d.length)throw Error();
 data=d;
-if(save())$("status").textContent=d.length+"問を読み込みました";
-init();
+if(save())$('status').textContent=d.length+'問を読み込みました';
+init()
 }catch(e){
-$("status").textContent="教材の形式が正しくありません";
+$('status').textContent='教材JSONの形式が正しくありません'
 }};
-$("export").onclick=()=>{
-let a=document.createElement("a");
-a.href=URL.createObjectURL(new Blob([JSON.stringify(history,null,2)],{type:"application/json"}));
-a.download="english-history.json";
-a.click();
+$('export').onclick=()=>{
+let a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([JSON.stringify({history,cards},null,2)],{type:'application/json'}));
+a.download='english-history.json';
+a.click()
 };
 init();
 </script>
