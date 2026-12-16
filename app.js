@@ -1,3 +1,4 @@
+import { StudyClock } from "./activity.js";
 const $ = (id) => document.getElementById(id);
 import { connect } from "./cloud.js";
 import { normalize, questionId as id, book } from "./sync.js";
@@ -28,6 +29,33 @@ function schedule(c, g, now) {
 }
 const journal = await connect(apply);
 if (!journal) await new Promise(() => {});
+const clock = new StudyClock((e) => journal.activity.send(e));
+const pauseStudy = () => {
+  clock.pause();
+  stopAudio();
+};
+document.addEventListener("visibilitychange", () =>
+  document.hidden ? pauseStudy() : clock.resume(),
+);
+addEventListener("pagehide", pauseStudy);
+addEventListener("pageshow", () => {
+  if (!document.hidden) clock.resume();
+});
+for (const ev of ["pointerdown", "keydown", "touchstart", "scroll"])
+  document.addEventListener(
+    ev,
+    () => {
+      if (!document.hidden && clock.run) clock.activity();
+    },
+    { capture: true, passive: true },
+  );
+setInterval(() => {
+  if (!clock.run) return;
+  if (document.hidden) return pauseStudy();
+  if (activeUtterance && window.speechSynthesis?.speaking) clock.activity();
+  else clock.tick();
+  $("idle").hidden = !clock.idle;
+}, 5000);
 let saved = structuredClone(journal.state.snapshot);
 function apply(remote) {
   if (!$("study").hidden || !$("library").hidden || !$("done").hidden)
@@ -58,7 +86,6 @@ let settings = saved.settings || {};
 let pending = saved.session || null;
 let queue = [],
   i = 0,
-  start = 0,
   shown = 0;
 let mode = "unit";
 let audioToken = 0;
@@ -102,6 +129,7 @@ function checkpoint() {
       ? {
           mode,
           elapsed,
+          timingVersion: 1,
           ids: queue.map(id),
           i,
         }
@@ -244,7 +272,7 @@ function resumeSession() {
   i = pending.i;
   mode = pending.mode;
 
-  elapsed = pending.elapsed || 0;
+  elapsed = pending.timingVersion === 1 ? pending.elapsed || 0 : 0;
   show();
   return true;
 }
@@ -279,6 +307,7 @@ function playAudio() {
     let voice = voices.find((v) => v.lang === lang);
     if (voice) u.voice = voice;
     u.onend = () => {
+      if (token === audioToken && !document.hidden) clock.activity();
       if (token === audioToken && remaining > 0) {
         setTimeout(playNext, 500);
       }
@@ -320,13 +349,19 @@ function show() {
   $("answer").hidden = true;
   $("ratings").hidden = true;
   $("audio").hidden = true;
-  start = Date.now();
+  if (!clock.run) {
+    clock.start();
+    clock.total = elapsed;
+  } else clock.question();
+  if (document.hidden) clock.pause();
+  $("idle").hidden = true;
 }
 
 $("reveal").onclick = () => {
   let q = queue[i];
   if (!q) return;
   shown = Date.now();
+  clock.reveal();
   $("answer").textContent = q.en;
   $("answer").hidden = false;
   $("ratings").hidden = false;
@@ -374,18 +409,22 @@ labels.forEach((label, n) => {
     let now = Date.now(),
       k = id(q);
     cards[k] = schedule(cards[k], n + 1, now);
+    clock.tick();
     history.push({
       answerId: crypto.randomUUID(),
       id: k,
       unit: q.unit,
       ja: q.ja,
       rating: n + 1,
-      seconds: (shown - start) / 1000,
+      seconds: clock.answer / 1000,
+      timingVersion: 1,
+      runId: clock.run,
+      activeReviewMs: clock.review,
       date: new Date(now).toISOString(),
       due: new Date(cards[k].due).toISOString(),
       mode: mode,
     });
-    elapsed += now - start;
+    elapsed = clock.total;
     i++;
     checkpoint();
     show();
@@ -489,6 +528,7 @@ $("restore").onchange = async () => {
 };
 const nav = document.querySelector("nav");
 function page(name) {
+  if (name !== "study" && clock.run) clock.end();
   stopAudio();
   for (const s of document.querySelectorAll("section"))
     s.hidden = s.id !== name;
@@ -588,8 +628,7 @@ $("form").onchange = (e) => {
 const dueCount = () =>
   data.filter((q) => cards[id(q)]?.due <= Date.now()).length;
 function stamp(t) {
-  const d = new Date(t);
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.floor((new Date(t).getTime() + 9 * 3600000) / day) * day;
 }
 function rate(rows) {
   return rows.length

@@ -1,3 +1,4 @@
+import { activityQueue } from "./activity.js";
 import { createClient, get, set, del } from "./vendor.js";
 import { key, normalize, counts, Journal } from "./sync.js";
 import { url, publishableKey } from "./config.js";
@@ -57,7 +58,12 @@ export async function connect(apply) {
   let journal;
   $("account").textContent = session.user.email;
   $("logout").onclick = async () => {
-    if (journal && (journal.state.queue.length || journal.failed)) {
+    if (
+      journal &&
+      (journal.state.queue.length ||
+        journal.failed ||
+        journal.activity.pending())
+    ) {
       alert("未同期データを同期または退避してください");
       return;
     }
@@ -123,6 +129,17 @@ export async function connect(apply) {
       !!state.revision || !!state.queue.length || !$("migrate").onclick;
   };
   journal = new Journal(state, (v) => set(cache, v), rpc, notify, apply);
+  journal.activity = await activityQueue(
+    cache,
+    get,
+    set,
+    rpc,
+    (text) => ($("timeSync").textContent = text),
+  );
+  const syncAll = () => {
+    journal.sync();
+    journal.activity.flush();
+  };
   $("resolve").onclick = async () => {
     if (
       journal.busy ||
@@ -155,17 +172,17 @@ export async function connect(apply) {
       $("migrate").disabled = true;
     }
   }
-  $("retry").onclick = () => journal.sync();
-  addEventListener("online", () => journal.sync());
+  $("retry").onclick = syncAll;
+  addEventListener("online", syncAll);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) journal.sync();
+    if (!document.hidden) syncAll();
   });
-  setInterval(() => journal.sync(), 15000);
+  setInterval(syncAll, 15000);
   $("auth").hidden = true;
   $("app").hidden = false;
   notify(
     state.queue.length ? "未同期 " + state.queue.length + "件" : "同期確認中",
   );
-  setTimeout(() => journal.sync(), 0);
+  setTimeout(syncAll, 0);
   return journal;
 }

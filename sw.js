@@ -1,6 +1,6 @@
 // Only cache the public UI. Never intercept Auth, RPCs, or other Pages sites.
 const prefix = "english-practice-shell-";
-const version = prefix + "1";
+const version = prefix + "2";
 const urls = [
   "./",
   "index.html",
@@ -8,6 +8,7 @@ const urls = [
   "app.js",
   "config.js",
   "cloud.js",
+  "activity.js",
   "sync.js",
   "vendor.js",
 ].map((x) => new URL(x, self.registration.scope).href);

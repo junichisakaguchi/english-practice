@@ -84,6 +84,9 @@
             <button id="speak">▶ 再生</button> <button id="stop">■ 停止</button>
           </div>
         </div>
+        <small hidden id="idle"
+          >計測を一時停止中です。タップで再開します。</small
+        >
         <footer>
           <button class="primary" id="reveal">正解を表示</button>
           <div id="ratings" hidden></div>
@@ -110,6 +113,7 @@
         <article>
           <b id="account"></b>
           <p id="sync"></p>
+          <small id="timeSync"></small>
           <button id="retry">今すぐ同期</button>
           <button id="logout">ログアウト</button
           ><button hidden id="resolve">端末版を退避しサーバー版を使用</button

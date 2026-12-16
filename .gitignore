@@ -4,3 +4,5 @@ node_modules/
 english-backup-*.json
 test-results/
 supabase/.temp/
+.clasprc.json
+.clasp.json
