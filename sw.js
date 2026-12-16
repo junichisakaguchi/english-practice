@@ -1,0 +1,37 @@
+// Only cache the public UI. Never intercept Auth, RPCs, or other Pages sites.
+const prefix = "english-practice-shell-";
+const version = prefix + "1";
+const urls = [
+  "./",
+  "index.html",
+  "style.css",
+  "app.js",
+  "config.js",
+  "cloud.js",
+  "sync.js",
+  "vendor.js",
+].map((x) => new URL(x, self.registration.scope).href);
+self.addEventListener("install", (e) =>
+  e.waitUntil(caches.open(version).then((cache) => cache.addAll(urls))),
+);
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith(prefix) && k !== version)
+            .map((k) => caches.delete(k)),
+        ),
+      ),
+  ),
+);
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET" || !urls.includes(e.request.url)) return;
+  e.respondWith(
+    fetch(e.request).catch(async () =>
+      (await caches.open(version)).match(e.request),
+    ),
+  );
+});

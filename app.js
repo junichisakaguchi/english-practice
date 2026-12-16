@@ -1,13 +1,9 @@
 const $ = (id) => document.getElementById(id);
-const key = "english-practice-v1";
+import { connect } from "./cloud.js";
+import { normalize, questionId as id, book } from "./sync.js";
+import { fsrs, createEmptyCard } from "./vendor.js";
 const day = 86400000;
 const modes = ["unit", "random", "multi", "all", "due"];
-const { fsrs, createEmptyCard } =
-  await import("https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/+esm").catch((e) => {
-    $("status").textContent =
-      "FSRSの読み込みに失敗しました。再読み込みしてください。";
-    throw e;
-  });
 const engine = fsrs({
   request_retention: 0.9,
   enable_fuzz: false,
@@ -30,19 +26,33 @@ function schedule(c, g, now) {
     interval: Math.max(0, (next.due.getTime() - now) / day),
   };
 }
-let saved = {};
-try {
-  saved = JSON.parse(localStorage.getItem(key) || "{}") || {};
-} catch (e) {
-  $("status").textContent = "保存データを読み込めません。";
-  throw e;
+const journal = await connect(apply);
+if (!journal) await new Promise(() => {});
+let saved = structuredClone(journal.state.snapshot);
+function apply(remote) {
+  if (!$("study").hidden || !$("library").hidden || !$("done").hidden)
+    return false;
+  const s = structuredClone(remote);
+  data = s.data;
+  history = s.history;
+  cards = Object.assign(Object.create(null), s.cards);
+  settings = s.settings;
+  pending = s.session;
+  $("accent").value = settings.accent || "en-US";
+  $("repeat").value = settings.repeat || "1";
+  $("auto").checked = settings.auto !== false;
+  init();
+  if (!$("records").hidden) records();
+  return true;
 }
-
 let data = saved.data || [],
   elapsed = 0;
 let history = saved.history || [];
-let cards = Object.fromEntries(
-  Object.entries(saved.cards || {}).filter(([k, v]) => v.fsrsCard),
+let cards = Object.assign(
+  Object.create(null),
+  Object.fromEntries(
+    Object.entries(saved.cards || {}).filter(([k, v]) => v.fsrsCard),
+  ),
 );
 let settings = saved.settings || {};
 let pending = saved.session || null;
@@ -53,7 +63,7 @@ let queue = [],
 let mode = "unit";
 let audioToken = 0;
 let activeUtterance = null;
-const id = (q) => q.id || q.unit + "|" + q.ja;
+
 $("accent").value = settings.accent || "en-US";
 $("repeat").value = settings.repeat || "1";
 $("auto").checked = settings.auto !== false;
@@ -77,7 +87,7 @@ function snapshot() {
 
 function save() {
   try {
-    localStorage.setItem(key, JSON.stringify(snapshot()));
+    journal.save(snapshot());
     return true;
   } catch (e) {
     $("status").textContent =
@@ -115,18 +125,31 @@ function selectedUnits() {
   );
 }
 
+function scope() {
+  return data.filter(
+    (q) => !$("material").value || book(q) === $("material").value,
+  );
+}
 function updateCount() {
   let units = selectedUnits();
   $("selectedCount").textContent =
     units.length +
     "単元・" +
-    data.filter((q) => units.includes(q.unit)).length +
+    scope().filter((q) => units.includes(q.unit)).length +
     "問を選択中";
 }
 
 function init() {
+  const books = [...new Set(data.map(book))];
+  $("material").replaceChildren(
+    new Option("すべての教材", ""),
+    ...books.map((b) => new Option(b, b)),
+  );
+  $("books").replaceChildren(...books.map((b) => new Option(b, b)));
+  if (books.includes(settings.material))
+    $("material").value = settings.material;
   let old = $("unit").value;
-  let units = [...new Set(data.map((q) => q.unit))];
+  let units = [...new Set(scope().map((q) => q.unit))];
   $("unit").replaceChildren(...units.map((u) => new Option(u, u)));
   if (units.includes(old)) $("unit").value = old;
   $("unitList").replaceChildren();
@@ -140,7 +163,7 @@ function init() {
     label.append(
       input,
       document.createTextNode(
-        " " + u + "（" + data.filter((q) => q.unit === u).length + "問）",
+        " " + u + "（" + scope().filter((q) => q.unit === u).length + "問）",
       ),
     );
     $("unitList").append(label);
@@ -191,11 +214,11 @@ function load(m) {
       .filter((q) => cards[id(q)]?.due <= Date.now())
       .sort((a, b) => cards[id(a)].due - cards[id(b)].due);
   } else if (m === "all") {
-    queue = shuffle(data);
+    queue = shuffle(scope());
   } else if (m === "multi") {
-    queue = shuffle(data.filter((q) => selected.includes(q.unit)));
+    queue = shuffle(scope().filter((q) => selected.includes(q.unit)));
   } else {
-    queue = data.filter((q) => q.unit === $("unit").value);
+    queue = scope().filter((q) => q.unit === $("unit").value);
     if (m === "random") queue = shuffle(queue);
   }
 
@@ -352,6 +375,7 @@ labels.forEach((label, n) => {
       k = id(q);
     cards[k] = schedule(cards[k], n + 1, now);
     history.push({
+      answerId: crypto.randomUUID(),
       id: k,
       unit: q.unit,
       ja: q.ja,
@@ -385,11 +409,14 @@ $("file").onchange = async () => {
     let d = JSON.parse(await $("file").files[0].text());
     if (!validData(d)) throw Error();
     stopAudio();
-    data = d;
+    register(d);
     init();
     if (save()) $("status").textContent = d.length + "問を読み込みました";
   } catch (e) {
-    $("status").textContent = "教材JSONの形式が正しくありません";
+    $("status").textContent =
+      e instanceof SyntaxError || !e.message
+        ? "教材JSONの形式が正しくありません"
+        : e.message;
   } finally {
     $("file").value = "";
   }
@@ -437,12 +464,7 @@ $("restore").onchange = async () => {
       )
     )
       throw Error();
-    if (
-      !confirm(
-        "現在の学習データを置き換えます。必要に応じて先にバックアップを保存してください。復元しますか？",
-      )
-    )
-      return;
+    if (!confirm("空のアカウントに復元しますか？")) return;
     const next = {
       version: 2,
       data: d,
@@ -451,9 +473,13 @@ $("restore").onchange = async () => {
       settings: b.settings || settings,
       session: b.session || null,
     };
-    localStorage.setItem(key, JSON.stringify(next));
-    stopAudio();
-    location.reload();
+    if (journal.state.revision || journal.state.queue.length) {
+      alert("復元は空のアカウント専用です");
+      return;
+    }
+    const restored = normalize(next);
+    journal.save(restored, true);
+    apply(restored);
   } catch (e) {
     $("status").textContent =
       "復元に失敗しました。ファイル形式や保存容量を確認してください。";
@@ -470,13 +496,71 @@ function page(name) {
   for (const b of nav.children)
     b.classList.toggle("active", b.dataset.page === name);
   if (name === "records") records();
-  if (name === "home") refresh();
+  if (name === "home") {
+    refresh();
+    journal.sync();
+  }
+  if (name === "prefs") journal.sync();
   window.scrollTo(0, 0);
 }
 for (const b of nav.children) b.onclick = () => page(b.dataset.page);
 $("exit").onclick = $("back").onclick = () => page("home");
 $("today").onclick = () => page("records");
 $("import").onclick = () => page("prefs");
+$("copy").onclick = () => $("backupOld").click();
+$("manage").onclick = () => {
+  page("library");
+  editor();
+};
+$("closeLib").onclick = () => page("prefs");
+function editor() {
+  $("edit").replaceChildren(
+    new Option("＋ 新しい問題", ""),
+    ...data.map(
+      (q, j) => new Option(book(q) + " / " + q.unit + " / " + q.ja, j),
+    ),
+  );
+  $("edit").onchange();
+}
+$("edit").onchange = () => {
+  const q = data[$("edit").value];
+  if (q) $("titleInput").value = book(q);
+  $("unitInput").value = q?.unit || "";
+  $("ja").value = q?.ja || "";
+  $("en").value = q?.en || "";
+};
+function register(batch) {
+  const material = $("titleInput").value.trim();
+  if (!material) throw Error("教材名を入力してください");
+  const items = new Map(data.map((q) => [String(id(q)), q]));
+  for (const q of batch) {
+    const k = String(id(q)),
+      old = items.get(k);
+    if (old && book(old) !== material) throw Error("別教材で使用中のIDです");
+    items.set(k, { ...q, material, id: old ? id(old) : id(q) });
+  }
+  data = normalize({ data: [...items.values()] }).data;
+  editor();
+}
+$("put").onclick = () => {
+  const prev = data[$("edit").value];
+  const q = {
+    ...prev,
+    id: prev ? id(prev) : crypto.randomUUID(),
+    unit: $("unitInput").value.trim(),
+    ja: $("ja").value.trim(),
+    en: $("en").value.trim(),
+  };
+  if (!q.unit || !q.ja || !q.en) return alert("各項目を入力してください");
+  try {
+    register([q]);
+    init();
+    save();
+    $("status").textContent = "問題を保存しました";
+  } catch (e) {
+    alert(e.message);
+  }
+};
 function begin(m) {
   if (m === "due" && !dueCount()) return refresh();
   if (
@@ -488,7 +572,11 @@ function begin(m) {
 }
 $("review").onclick = () => begin("due");
 $("begin").onclick = $("again").onclick = () => begin($("mode").value);
-$("form").onchange = () => {
+$("form").onchange = (e) => {
+  if (e?.target === $("material")) {
+    settings.material = $("material").value;
+    init();
+  }
   Object.assign(settings, {
     mode: $("mode").value,
     unit: $("unit").value,
@@ -528,7 +616,8 @@ function refresh() {
       : "設定から教材を読み込んでください";
   $("form").hidden = !data.length;
   $("import").hidden = !!data.length;
-  $("size").textContent = "現在の教材　" + data.length + "問";
+  $("size").textContent =
+    "教材 " + new Set(data.map(book)).size + "件 ・ " + data.length + "問";
   $("begin").disabled = $("mode").value === "due" && !n;
   $("resume").hidden = !pending;
   if (pending) {
@@ -680,15 +769,34 @@ function records() {
     "beforeend",
     "<h2>単元別の最新評価</h2><small>各問題の直近の評価からすらすら・即答率を表示</small>",
   );
-  for (const u of new Set(data.map((q) => q.unit))) {
-    const qs = data.filter((q) => q.unit === u),
-      rows = qs.map((q) => latest.get(id(q))).filter(Boolean);
-    const el = document.createElement("article");
-    el.innerHTML =
-      "<details><summary></summary>" + breakdown(rows) + "</details>";
-    el.querySelector("summary").textContent =
-      u + "　" + rows.length + "/" + qs.length + "問　" + fmt(rate(rows), "%");
-    $("graphs").append(el);
+  for (const name of new Set(data.map(book))) {
+    const list = data.filter((q) => book(q) === name);
+    const heading = document.createElement("h2");
+    heading.textContent =
+      name +
+      "　" +
+      list.filter((q) => latest.has(id(q)) || Object.hasOwn(cards, id(q)))
+        .length +
+      "/" +
+      list.length +
+      "問";
+    $("graphs").append(heading);
+    for (const u of new Set(list.map((q) => q.unit))) {
+      const qs = list.filter((q) => q.unit === u),
+        rows = qs.map((q) => latest.get(id(q))).filter(Boolean);
+      const el = document.createElement("article");
+      el.innerHTML =
+        "<details><summary></summary>" + breakdown(rows) + "</details>";
+      el.querySelector("summary").textContent =
+        u +
+        "　" +
+        rows.length +
+        "/" +
+        qs.length +
+        "問　" +
+        fmt(rate(rows), "%");
+      $("graphs").append(el);
+    }
   }
 }
 $("period").onchange = records;
@@ -703,3 +811,9 @@ setInterval(() => {
 }, 15000);
 init();
 page("home");
+if (
+  localStorage.getItem("english-practice-v1") &&
+  !journal.state.revision &&
+  !journal.state.queue.length
+)
+  page("prefs");
