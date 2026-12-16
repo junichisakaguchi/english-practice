@@ -54,6 +54,12 @@ await db.exec(
   ),
 );
 await db.exec(
+  await readFile(
+    "supabase/migrations/20261216042343_activity_reports.sql",
+    "utf8",
+  ),
+);
+await db.exec(
   `insert into user_settings(user_id) values('${a}'),('${b}');set role anon;`,
 );
 await assert.rejects(read(), { code: "42501" });
@@ -87,7 +93,29 @@ await assert.rejects(
 );
 assert.equal((await read()).snapshot.history.length, 2);
 await assert.rejects(query("delete from review_logs"), { code: "42501" });
+const activity = JSON.stringify([
+  { id: a, run: b, kind: "review", a: 100, b: 800 },
+]);
+for (let j = 0; j < 2; j++)
+  await query("select record_activity($1::jsonb)", activity);
+assert.equal((await query("select * from practice_activity")).length, 1);
+await query(
+  "select set_report_access(encode(sha256(convert_to(repeat('x',64),'UTF8')),'hex'))",
+);
+await db.exec("set role anon");
+await assert.rejects(query("select practice_report()"), { code: "42501" });
+await query(
+  "select set_config('request.headers',$1,false)",
+  JSON.stringify({ "x-report-key": "x".repeat(64) }),
+);
+const report = (await query("select practice_report() as data"))[0].data;
+assert.equal(report.t.length, 1);
+assert.equal(report.h.length, 2);
+assert(!JSON.stringify(report).includes("架空"));
+await db.exec("set role authenticated");
 await login(b);
+assert.equal((await query("select * from practice_activity")).length, 0);
+
 for (const t of [
   "materials",
   "units",
@@ -119,6 +147,7 @@ const server = createServer(async (req, res) => {
       "config.js",
       "sync.js",
       "sw.js",
+      "activity.js",
     ].includes(file)
   )
     return res.writeHead(404).end();
@@ -158,6 +187,14 @@ try {
       }),
     );
     await p.route("**/rest/v1/rpc/*", async (r) => {
+      if (r.request().url().endsWith("/record_activity")) {
+        await query(
+          "select record_activity($1::jsonb)",
+          JSON.stringify(r.request().postDataJSON().events),
+        );
+        await r.fulfill({ status: 204 });
+        return;
+      }
       const { known, expected, operation_id, patch } = r
         .request()
         .postDataJSON();
@@ -293,6 +330,13 @@ try {
   assert.match(await p.innerText("#graphs"), /教材B/);
   await p.click("[data-page=prefs]");
   await synced(p);
+  await p.waitForFunction(
+    () =>
+      document.querySelector("#timeSync").textContent === "計測データ同期済み",
+  );
+  const events = await query("select distinct kind from practice_activity");
+  for (const k of ["start", "end", "answer", "review"])
+    assert(events.some((row) => row.kind === k));
   await p.click("#logout");
   await p.waitForSelector("#login");
   assert.equal(await p.isVisible("#app"), false);
