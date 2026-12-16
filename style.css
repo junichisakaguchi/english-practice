@@ -311,3 +311,35 @@ footer {
   width: 65%;
   border-radius: 4px 4px 0 0;
 }
+input:not([type="checkbox"], [type="file"]),
+textarea {
+  width: 100%;
+  height: auto;
+  min-height: 46px;
+  background: #f6f9f7;
+  border: 1px solid #d2e4da;
+  padding: 10px;
+  font: inherit;
+  font-size: 16px;
+  border-radius: 9px;
+  color: inherit;
+}
+#auth label,
+#library label:not(:has([type="file"])) {
+  display: block;
+}
+textarea {
+  min-height: 95px;
+}
+#badge {
+  margin-left: auto;
+  font-size: 11px;
+  max-width: 48%;
+}
+#resolve,
+#migration button {
+  margin-top: 12px;
+}
+#library select {
+  max-width: 100%;
+}

@@ -1,0 +1,35 @@
+{
+  "name": "english-practice",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node tests/test.js",
+    "build": "esbuild deps.js --bundle --format=esm --minify --outfile=vendor.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/junichisakaguchi/english-practice.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/junichisakaguchi/english-practice/issues"
+  },
+  "homepage": "https://github.com/junichisakaguchi/english-practice#readme",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3"
+  },
+  "private": true,
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
+    "idb-keyval": "6.3.0",
+    "ts-fsrs": "5.2.3"
+  }
+}

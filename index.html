@@ -6,12 +6,37 @@
   /><title>瞬間英作文</title
   ><link rel="stylesheet" href="style.css" />
   <body>
-    <main>
+    <main id="auth">
+      <section>
+        <header>瞬間英作文</header>
+        <article>
+          <form id="login">
+            <h2>ログイン</h2>
+            <label
+              >メールアドレス<input
+                id="email"
+                type="email"
+                autocomplete="username"
+                required /></label
+            ><label
+              >パスワード<input
+                type="password"
+                autocomplete="current-password"
+                id="password"
+                required /></label
+            ><button class="primary">ログイン</button>
+          </form>
+          <p id="authMessage" role="status"></p>
+          <button hidden id="backupOld">移行前の端末データを保存</button>
+        </article>
+      </section>
+    </main>
+    <main hidden id="app">
       <section id="home">
         <header>
           <svg viewBox="0 0 32 32">
             <path d="M5 13v6m6-12v18m6-22v26m6-20v14m6-10v6" /></svg
-          >瞬間英作文
+          >瞬間英作文<small id="badge"></small>
         </header>
         <article class="hero">
           復習期限が来た問題<strong id="count"></strong
@@ -24,7 +49,8 @@
         <h2>新しく練習する</h2>
         <button id="import">教材を読み込む　›</button>
         <article id="form" hidden>
-          <select id="mode" aria-label="出題モード">
+          <select id="material" aria-label="教材"></select
+          ><select id="mode" aria-label="出題モード">
             <option value="unit">単元別・順番</option>
             <option value="random">単元別・ランダム</option>
             <option value="multi">複数単元・ランダム</option>
@@ -81,6 +107,21 @@
       </section>
       <section hidden id="prefs">
         <header>設定</header>
+        <article>
+          <b id="account"></b>
+          <p id="sync"></p>
+          <button id="retry">今すぐ同期</button>
+          <button id="logout">ログアウト</button
+          ><button hidden id="resolve">端末版を退避しサーバー版を使用</button
+          ><small id="verified"></small>
+        </article>
+        <article id="migration" hidden>
+          <h2>端末データの移行</h2>
+          <p id="totals"></p>
+          <button id="copy">移行前にバックアップ</button
+          ><button id="migrate" class="primary">このアカウントに移行</button>
+        </article>
+        <button class="primary" id="manage">教材・問題を管理　›</button>
         <h2>音声</h2>
         <article>
           <label
@@ -99,20 +140,40 @@
         </article>
         <h2>データ管理</h2>
         <article>
-          <b id="size"></b
-          ><label
-            >教材JSONを読み込む<input
-              type="file"
-              id="file"
-              accept=".json" /></label
-          ><button id="export">全データをバックアップ</button
+          <b id="size"></b><button id="export">全データをバックアップ</button
           ><label
             >バックアップから復元<input type="file" id="restore" accept=".json"
           /></label>
           <p>
-            教材を読み込むと問題一覧が入れ替わります。同じIDの記録は引き継がれます。
+            履歴を保護するため、全体の復元は空のアカウントでのみ利用できます。
           </p>
-          教材・履歴・復習予定はこのブラウザのみに保存されます。サイトデータの削除や機種変更の前にバックアップしてください。
+          データはSupabaseとこの端末に保存します。共有端末での利用は避けてください。サイトデータの削除や機種変更の前にバックアップしてください。
+        </article>
+      </section>
+      <section hidden id="library">
+        <header><button id="closeLib">戻る</button>教材管理</header>
+        <article>
+          <label
+            >教材名<input
+              id="titleInput"
+              list="books"
+              placeholder="教材名を入力" /></label
+          ><datalist id="books"></datalist
+          ><label
+            >教材JSONを一括登録<input
+              id="file"
+              type="file"
+              accept=".json" /></label
+          ><small
+            >教材名を入力してから選択してください。同じIDは更新します。別教材とのID重複は登録できません。</small
+          >
+        </article>
+        <article>
+          <select id="edit" aria-label="問題"></select
+          ><label>単元<input id="unitInput" /></label
+          ><label>日本語<textarea id="ja"></textarea></label
+          ><label>英語<textarea id="en"></textarea></label
+          ><button class="primary" id="put">問題を保存</button>
         </article>
       </section>
       <nav>

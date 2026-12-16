@@ -1,0 +1,6 @@
+node_modules/
+.env*
+*.backup.json
+english-backup-*.json
+test-results/
+supabase/.temp/
