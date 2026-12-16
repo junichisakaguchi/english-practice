@@ -1,6 +1,6 @@
 import { activityQueue } from "./activity.js";
 import { createClient, get, set, del } from "./vendor.js";
-import { key, normalize, counts, Journal } from "./sync.js";
+import { key, normalize, counts, Journal, syncVersion } from "./sync.js?v=4";
 import { url, publishableKey } from "./config.js";
 const $ = (id) => document.getElementById(id);
 function download(data) {
@@ -172,7 +172,7 @@ export async function connect(apply) {
       $("migrate").disabled = true;
     }
   }
-  $("retry").textContent = "今すぐ同期（v3）";
+  $("retry").textContent = `今すぐ同期（v${syncVersion}）`;
   $("retry").onclick = syncAll;
   addEventListener("online", syncAll);
   document.addEventListener("visibilitychange", () => {

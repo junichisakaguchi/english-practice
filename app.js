@@ -1,7 +1,7 @@
 import { StudyClock } from "./activity.js";
 const $ = (id) => document.getElementById(id);
-import { connect } from "./cloud.js";
-import { normalize, questionId as id, book } from "./sync.js";
+import { connect } from "./cloud.js?v=4";
+import { normalize, questionId as id, book } from "./sync.js?v=4";
 import { fsrs, createEmptyCard } from "./vendor.js";
 const day = 86400000;
 const modes = ["unit", "random", "multi", "all", "due"];

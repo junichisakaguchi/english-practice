@@ -1,15 +1,15 @@
 // Only cache the public UI. Never intercept Auth, RPCs, or other Pages sites.
 const prefix = "english-practice-shell-";
-const version = prefix + "3";
+const version = prefix + "4";
 const urls = [
   "./",
   "index.html",
   "style.css",
-  "app.js",
+  "app.js?v=4",
   "config.js",
-  "cloud.js",
+  "cloud.js?v=4",
   "activity.js",
-  "sync.js",
+  "sync.js?v=4",
   "vendor.js",
 ].map((x) => new URL(x, self.registration.scope).href);
 self.addEventListener("install", (e) =>

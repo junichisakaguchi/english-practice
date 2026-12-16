@@ -1,3 +1,4 @@
+export const syncVersion = 4;
 export const key = "english-practice-v1";
 export const questionId = (q) => q.id || q.unit + "|" + q.ja;
 export const book = (q) => q.material || "既存教材";

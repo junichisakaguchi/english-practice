@@ -136,7 +136,7 @@ console.log(
   "PASS PostgreSQL: migration, replay, stale revision, duplicate UUID, rollback, RLS, grants",
 );
 const server = createServer(async (req, res) => {
-  const file = req.url === "/" ? "index.html" : req.url.slice(1);
+  const file = req.url === "/" ? "index.html" : req.url.slice(1).split("?")[0];
   if (
     ![
       "index.html",
