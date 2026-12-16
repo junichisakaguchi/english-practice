@@ -48,6 +48,12 @@ await db.exec(
   await readFile("supabase/migrations/202612160001_practice.sql", "utf8"),
 );
 await db.exec(
+  await readFile(
+    "supabase/migrations/20261216020336_harden_practice.sql",
+    "utf8",
+  ),
+);
+await db.exec(
   `insert into user_settings(user_id) values('${a}'),('${b}');set role anon;`,
 );
 await assert.rejects(read(), { code: "42501" });

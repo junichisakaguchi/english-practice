@@ -8,7 +8,7 @@ GitHub Pages で配信する個人用学習アプリ。Supabase Auth のメー�
 2. [Supabase Dashboard](https://supabase.com/dashboard) で専用の新規プロジェクトを選択または作成します。作成する場合は組織、プロジェクト名、近いリージョン、強力な DB パスワードを設定します。料金や契約の確認画面では条件を確認してから進めてください。DB パスワードはパスワードマネージャーに保存してください。
 3. Authentication の Sign In / Providers（User Signups）で **Allow new users to sign up** と匿名ログインをオフにし、Email のみを有効にして保存します。URL Configuration の Site URL を https://junichisakaguchi.github.io/english-practice/ にします。OAuth は不要です。[認証設定の公式ガイド](https://supabase.com/docs/guides/auth/general-configuration)
 4. Authentication → Users → Add user → Create new user で自分のメールと固有のパスワードを入力し、自分のアドレスを確認のうえ Auto Confirm User を有効にします。作成されたユーザーの **UID** をコピーします。
-5. SQL Editor → New query で [初期マイグレーション](supabase/migrations/202612160001_practice.sql) の全文を一度だけ実行します。次に下記のプレースホルダーを UID に置き換え、別のクエリとして実行します。CLI で同じマイグレーションを適用した場合は SQL 全文の再実行は不要です。
+5. SQL Editor → New query で [初期マイグレーション](supabase/migrations/202612160001_practice.sql) と[権限設定](supabase/migrations/20261216020336_harden_practice.sql)をこの順に一度だけ実行します。次に下記のプレースホルダーを UID に置き換え、別のクエリとして実行します。CLI で同じマイグレーションを適用した場合は SQL 全文の再実行は不要です。
 
 ```sql
 insert into public.user_settings(user_id)
