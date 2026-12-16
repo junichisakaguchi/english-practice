@@ -122,20 +122,25 @@ export class Journal {
   }
   async acceptAppendedMaterial() {
     const s = this.state;
-    if (!s.revision || s.verify) return false;
+    const stop = (reason) => {
+      this.detail = reason + "・端末 " + s.snapshot.history.length + "回";
+      return false;
+    };
+    if (!s.revision || s.verify) return stop("移行中");
     const { revision, snapshot: remote } = await this.rpc("practice_read", {
       known: -1,
     });
     const local = s.snapshot;
+    const stopAt = (reason) => stop(reason + " " + s.revision + "→" + revision);
+    if (revision !== s.revision + 1 || !remote) return stopAt("更新番号");
+    if (s.queue.some(({ patch }) => "data" in patch))
+      return stopAt("端末の教材変更");
+    if (remote.data.length <= local.data.length) return stopAt("教材数");
     if (
-      revision !== s.revision + 1 ||
-      !remote ||
-      s.queue.some(({ patch }) => "data" in patch) ||
-      remote.data.length <= local.data.length ||
       canonical(remote.data.slice(0, local.data.length)) !==
-        canonical(local.data)
+      canonical(local.data)
     )
-      return false;
+      return stopAt("教材内容");
     // The uncommitted answers must be exactly the local history suffix.
     const pending = s.queue.flatMap(({ patch }) => patch.history);
     const ids = new Set(local.history.map((h) => h.answerId));
@@ -144,12 +149,13 @@ export class Journal {
       ids.has(undefined) ||
       canonical([...remote.history, ...pending]) !== canonical(local.history)
     )
-      return false;
+      return stopAt("回答履歴");
     const cards = Object.assign(Object.create(null), remote.cards);
     for (const { patch } of s.queue) Object.assign(cards, patch.cards);
-    if (canonical(cards) !== canonical(local.cards)) return false;
+    if (canonical(cards) !== canonical(local.cards))
+      return stopAt("復習カード");
     const merged = { ...local, data: remote.data };
-    if (!this.apply(merged)) return false;
+    if (!this.apply(merged)) return stopAt("ホームに戻ってください");
     s.snapshot = merged;
     s.revision = revision;
     await this.store();
@@ -185,6 +191,7 @@ export class Journal {
         }
         s.revision = revision;
         s.queue.shift();
+        if (s.queue.length) this.notify("同期中・残り" + s.queue.length + "件");
         await this.store();
       }
       const remote = await this.rpc("practice_read", { known: s.revision });
@@ -205,7 +212,7 @@ export class Journal {
         this.failed
           ? "保存エラー"
           : e.code === "PT409"
-            ? "同期エラー・別端末と競合"
+            ? "同期エラー・別端末と競合（" + this.detail + "）"
             : e.message === "verification"
               ? "移行照合エラー"
               : "同期エラー・自動再試行中（未同期 " + s.queue.length + "件）",

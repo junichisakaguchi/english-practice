@@ -172,6 +172,7 @@ export async function connect(apply) {
       $("migrate").disabled = true;
     }
   }
+  $("retry").textContent = "今すぐ同期（v3）";
   $("retry").onclick = syncAll;
   addEventListener("online", syncAll);
   document.addEventListener("visibilitychange", () => {

@@ -1,6 +1,6 @@
 // Only cache the public UI. Never intercept Auth, RPCs, or other Pages sites.
 const prefix = "english-practice-shell-";
-const version = prefix + "2";
+const version = prefix + "3";
 const urls = [
   "./",
   "index.html",
@@ -13,7 +13,14 @@ const urls = [
   "vendor.js",
 ].map((x) => new URL(x, self.registration.scope).href);
 self.addEventListener("install", (e) =>
-  e.waitUntil(caches.open(version).then((cache) => cache.addAll(urls))),
+  e.waitUntil(
+    caches
+      .open(version)
+      .then((cache) =>
+        cache.addAll(urls.map((url) => new Request(url, { cache: "reload" }))),
+      )
+      .then(() => self.skipWaiting()),
+  ),
 );
 self.addEventListener("activate", (e) =>
   e.waitUntil(
@@ -31,7 +38,7 @@ self.addEventListener("activate", (e) =>
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || !urls.includes(e.request.url)) return;
   e.respondWith(
-    fetch(e.request).catch(async () =>
+    fetch(e.request, { cache: "no-cache" }).catch(async () =>
       (await caches.open(version)).match(e.request),
     ),
   );
