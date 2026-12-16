@@ -60,3 +60,49 @@ for (const mode of [
     assert.equal(canonical(state), before);
   }
 }
+
+import { planRecovery } from "../sync.js";
+const row = (i) => ({
+  answerId: String(i),
+  id: "x",
+  rating: 3,
+  date: new Date(i * 120000).toISOString(),
+});
+const shared = Array.from({ length: 329 }, (_, i) => row(i));
+const pending = Array.from({ length: 162 }, (_, i) => row(i + 370));
+const data = [{ id: "x" }],
+  cards = { x: { fsrsCard: {} } };
+const state = {
+  revision: 176,
+  queue: [{ patch: { history: pending } }],
+  snapshot: { data, cards, history: [...shared, ...pending] },
+};
+const remote = {
+  revision: 220,
+  snapshot: {
+    data: [...data, { id: "y" }],
+    cards,
+    history: [...shared, ...Array.from({ length: 41 }, (_, i) => row(329 + i))],
+  },
+};
+const before = canonical(state);
+let calls = 0;
+const next = planRecovery(state, remote, (c) => {
+  calls++;
+  return c;
+});
+assert.equal(calls, 162);
+assert.equal(next.snapshot.history.length, 532);
+assert.equal(next.queue[0].patch.history.length, 162);
+assert.equal(next.snapshot.data.length, 2);
+assert.equal(canonical(state), before);
+remote.snapshot.history.push({
+  ...row(369),
+  answerId: "conflict",
+  date: pending[0].date,
+});
+assert.throws(() => planRecovery(state, remote), /競合/);
+remote.snapshot.history = [...shared, ...pending.slice(0, 41)];
+assert.equal(planRecovery(state, remote).queue[0].patch.history.length, 121);
+remote.snapshot.history[0] = { ...row(0), rating: 1 };
+assert.throws(() => planRecovery(state, remote), /内容/);

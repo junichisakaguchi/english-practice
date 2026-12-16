@@ -1,7 +1,7 @@
 import { StudyClock } from "./activity.js";
 const $ = (id) => document.getElementById(id);
-import { connect } from "./cloud.js?v=4";
-import { normalize, questionId as id, book } from "./sync.js?v=4";
+import { connect } from "./cloud.js?v=5";
+import { normalize, questionId as id, book } from "./sync.js?v=5";
 import { fsrs, createEmptyCard } from "./vendor.js";
 const day = 86400000;
 const modes = ["unit", "random", "multi", "all", "due"];
@@ -27,7 +27,7 @@ function schedule(c, g, now) {
     interval: Math.max(0, (next.due.getTime() - now) / day),
   };
 }
-const journal = await connect(apply);
+const journal = await connect(apply, schedule);
 if (!journal) await new Promise(() => {});
 const clock = new StudyClock((e) => journal.activity.send(e));
 const pauseStudy = () => {

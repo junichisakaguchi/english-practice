@@ -1,4 +1,4 @@
-export const syncVersion = 4;
+export const syncVersion = 5;
 export const key = "english-practice-v1";
 export const questionId = (q) => q.id || q.unit + "|" + q.ja;
 export const book = (q) => q.material || "既存教材";
@@ -222,4 +222,95 @@ export class Journal {
       this.busy = false;
     }
   }
+}
+
+// Explicit recovery only. Keep the original queue until the replacement is durable.
+export function planRecovery(state, remote, schedule) {
+  const local = state.snapshot,
+    server = remote.snapshot;
+  if (
+    !server ||
+    state.verify ||
+    !state.revision ||
+    remote.revision <= state.revision ||
+    !state.queue.length
+  )
+    throw Error("更新状態を確認してください");
+  const questions = new Map(server.data.map((q) => [String(q.id), q]));
+  if (
+    local.data.some(
+      (q) => canonical(q) !== canonical(questions.get(String(q.id))),
+    )
+  )
+    throw Error("教材の編集内容が異なります");
+  const byId = new Map(server.history.map((h) => [h.answerId, h]));
+  const seen = new Set(),
+    pending = new Set(
+      state.queue.flatMap((x) => x.patch.history.map((h) => h.answerId)),
+    );
+  const history = [],
+    localOnly = new Set();
+  for (const h of local.history) {
+    if (!h.answerId || seen.has(h.answerId)) throw Error("回答IDの重複");
+    seen.add(h.answerId);
+    if (byId.has(h.answerId)) {
+      if (canonical(byId.get(h.answerId)) !== canonical(h))
+        throw Error("同じ回答IDで内容が異なります");
+    } else {
+      if (!pending.has(h.answerId) || !questions.has(String(h.id)))
+        throw Error("未同期一覧と回答が一致しません");
+      history.push(h);
+      localOnly.add(String(h.id));
+    }
+  }
+  if (!history.length || [...pending].some((id) => !seen.has(id)))
+    throw Error("未同期回答を確認してください");
+  const other = server.history.filter((h) => !seen.has(h.answerId));
+  const changed = new Set(other.map((h) => String(h.id)));
+  const cards = Object.create(null);
+  for (const id of localOnly) {
+    if (!local.cards[id]?.fsrsCard) throw Error("復習カードがありません");
+    if (!changed.has(id)) {
+      cards[id] = local.cards[id];
+      continue;
+    }
+    let card = server.cards[id];
+    if (!card?.fsrsCard) throw Error("サーバーの復習カードがありません");
+    const extra = other.filter((h) => String(h.id) === id);
+    let last = Math.max(
+      ...server.history
+        .filter((h) => String(h.id) === id)
+        .map((h) => Date.parse(h.date)),
+    );
+    for (const h of history.filter((h) => String(h.id) === id)) {
+      const at = Date.parse(h.date);
+      if (
+        !(at > last) ||
+        extra.some(
+          (x) =>
+            at - Date.parse(x.date) < 60000 || (h.runId && h.runId === x.runId),
+        )
+      )
+        throw Error("同じ問題の回答時刻が競合しています");
+      card = schedule(card, h.rating, at);
+      last = at;
+    }
+    cards[id] = card;
+  }
+  const patch = {
+    history,
+    cards,
+    session: local.session,
+    settings: local.settings,
+  };
+  return {
+    revision: remote.revision,
+    queue: [{ operation_id: crypto.randomUUID(), patch }],
+    snapshot: {
+      ...local,
+      data: server.data,
+      history: [...server.history, ...history],
+      cards: { ...server.cards, ...cards },
+    },
+  };
 }

@@ -1,6 +1,13 @@
 import { activityQueue } from "./activity.js";
 import { createClient, get, set, del } from "./vendor.js";
-import { key, normalize, counts, Journal, syncVersion } from "./sync.js?v=4";
+import {
+  key,
+  normalize,
+  counts,
+  Journal,
+  planRecovery,
+  syncVersion,
+} from "./sync.js?v=5";
 import { url, publishableKey } from "./config.js";
 const $ = (id) => document.getElementById(id);
 function download(data) {
@@ -12,7 +19,7 @@ function download(data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-export async function connect(apply) {
+export async function connect(apply, schedule) {
   const legacy = localStorage.getItem(key);
   $("backupOld").hidden = !legacy;
   $("backupOld").onclick = () => download(JSON.parse(legacy));
@@ -122,6 +129,7 @@ export async function connect(apply) {
     $("sync").textContent = text;
     $("badge").textContent = text;
     $("verified").textContent = state.result || "";
+    $("recover").hidden = !text.includes("競合");
     $("resolve").hidden =
       !text.includes("競合") && !text.includes("照合エラー");
     $("migration").hidden = !!state.revision || !!state.queue.length || !legacy;
@@ -139,6 +147,41 @@ export async function connect(apply) {
   const syncAll = () => {
     journal.sync();
     journal.activity.flush();
+  };
+  $("recover").onclick = async () => {
+    if (journal.busy || journal.failed)
+      return alert("同期処理中または保存エラーです");
+    journal.busy = true;
+    try {
+      await journal.writes;
+      const remote = await rpc("practice_read", { known: -1 });
+      const original = structuredClone(state);
+      const next = planRecovery(original, remote, schedule);
+      const added = next.queue[0].patch.history.length;
+      const stamp = Date.now();
+      await set(cache + ":recovery:" + stamp, { original, remote });
+      if (
+        state.revision !== original.revision ||
+        state.queue.length !== original.queue.length ||
+        $("prefs").hidden
+      )
+        return;
+      if (
+        !confirm(
+          `回答IDで照合しました。端末 ${original.snapshot.history.length}回・サーバー ${remote.snapshot.history.length}回。\n端末から${added}回を追加し、合計${next.snapshot.history.length}回になります。\n両方の履歴とサーバーの教材を残し、途中の練習と設定はこの端末を使用します。両方の状態を端末に退避済みです。統合しますか？`,
+        )
+      )
+        return;
+      if (!apply(next.snapshot)) return;
+      Object.assign(state, next);
+      await journal.store();
+      notify("統合中");
+    } catch (e) {
+      return alert("統合を停止しました。" + e.message);
+    } finally {
+      journal.busy = false;
+    }
+    await journal.sync();
   };
   $("resolve").onclick = async () => {
     if (
