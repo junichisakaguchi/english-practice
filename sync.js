@@ -120,6 +120,41 @@ export class Journal {
       .then(() => this.sync())
       .catch(() => {});
   }
+  async acceptAppendedMaterial() {
+    const s = this.state;
+    if (!s.revision || s.verify) return false;
+    const { revision, snapshot: remote } = await this.rpc("practice_read", {
+      known: -1,
+    });
+    const local = s.snapshot;
+    if (
+      revision !== s.revision + 1 ||
+      !remote ||
+      s.queue.some(({ patch }) => "data" in patch) ||
+      remote.data.length <= local.data.length ||
+      canonical(remote.data.slice(0, local.data.length)) !==
+        canonical(local.data)
+    )
+      return false;
+    // The uncommitted answers must be exactly the local history suffix.
+    const pending = s.queue.flatMap(({ patch }) => patch.history);
+    const ids = new Set(local.history.map((h) => h.answerId));
+    if (
+      ids.size !== local.history.length ||
+      ids.has(undefined) ||
+      canonical([...remote.history, ...pending]) !== canonical(local.history)
+    )
+      return false;
+    const cards = Object.assign(Object.create(null), remote.cards);
+    for (const { patch } of s.queue) Object.assign(cards, patch.cards);
+    if (canonical(cards) !== canonical(local.cards)) return false;
+    const merged = { ...local, data: remote.data };
+    if (!this.apply(merged)) return false;
+    s.snapshot = merged;
+    s.revision = revision;
+    await this.store();
+    return true;
+  }
   async sync() {
     if (this.busy || this.failed) return;
     this.busy = true;
@@ -137,10 +172,17 @@ export class Journal {
           await this.store();
           continue;
         }
-        const revision = await this.rpc("practice_commit", {
-          expected: s.revision,
-          ...s.queue[0],
-        });
+        let revision;
+        try {
+          revision = await this.rpc("practice_commit", {
+            expected: s.revision,
+            ...s.queue[0],
+          });
+        } catch (error) {
+          if (error.code === "PT409" && (await this.acceptAppendedMaterial()))
+            continue;
+          throw error;
+        }
         s.revision = revision;
         s.queue.shift();
         await this.store();

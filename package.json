@@ -6,7 +6,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node tests/metrics.js && node tests/test.js",
+    "test": "node tests/append.js && node tests/metrics.js && node tests/test.js",
     "build": "esbuild deps.js --bundle --format=esm --minify --outfile=vendor.js"
   },
   "repository": {
