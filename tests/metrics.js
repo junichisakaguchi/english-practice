@@ -146,3 +146,22 @@ assert(
 console.log(
   "PASS Apps Script writer idempotency, trend columns, error status isolation",
 );
+
+import { intervals, duration, todayStart } from "../activity.js";
+const midnight = Date.parse("2026-12-17T15:00:00Z");
+assert.equal(todayStart(midnight), midnight);
+assert.equal(todayStart(midnight - 1), midnight - DAY);
+const events = [
+  { kind: "answer", a: midnight - 8000, b: midnight + 2000 },
+  { kind: "review", a: midnight + 1000, b: midnight + 5000 },
+  { kind: "idle", a: midnight + 5000, b: midnight + 6000 },
+  { kind: "answer", a: midnight + DAY - 2000, b: midnight + DAY + 2000 },
+];
+const cached = intervals(events, midnight);
+assert.deepEqual(intervals([...cached, ...events], midnight), cached);
+assert.equal(
+  cached.reduce((n, e) => n + e.b - e.a, 0),
+  7000,
+);
+assert.equal(duration(1347088), "22分27秒");
+assert.equal(duration(3601000), "1時間0分01秒");

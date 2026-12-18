@@ -75,9 +75,17 @@ export class StudyClock {
     this.idle = false;
   }
 }
-export async function activityQueue(cache, get, set, rpc, notify) {
+export async function activityQueue(
+  cache,
+  get,
+  set,
+  rpc,
+  notify,
+  remember = () => {},
+) {
   const key = cache + ":activity-v1";
   const queue = (await get(key)) || [];
+  remember(queue);
   let writing = Promise.resolve(),
     busy = false,
     failed = false;
@@ -117,9 +125,39 @@ export async function activityQueue(cache, get, set, rpc, notify) {
     pending: () => !!queue.length || failed,
     send(e) {
       queue.push(e);
+      if (e.b > e.a) remember([e]);
       store();
       notify("計測データ未同期");
       if (["pause", "end"].includes(e.kind)) void flush();
     },
   };
+}
+
+export const todayStart = (now = Date.now()) =>
+  Math.floor((now + 32400000) / 86400000) * 86400000 - 32400000;
+export function intervals(rows, start) {
+  const result = [];
+  for (const { a, b } of rows
+    .filter((e) => e.kind === "answer" || e.kind === "review")
+    .sort((x, y) => x.a - y.a)) {
+    const left = Math.max(start, a),
+      right = Math.min(start + 86400000, b);
+    if (!(left < right)) continue;
+    const last = result.at(-1);
+    if (last && left <= last.b) last.b = Math.max(last.b, right);
+    else result.push({ a: left, b: right, kind: "answer" });
+  }
+  return result;
+}
+export function duration(ms) {
+  const s = Math.floor(ms / 1000),
+    m = Math.floor(s / 60);
+  if (ms > 0 && !s) return "1秒未満";
+  return (
+    (m >= 60 ? Math.floor(m / 60) + "時間" : "") +
+    (m % 60) +
+    "分" +
+    String(s % 60).padStart(2, "0") +
+    "秒"
+  );
 }

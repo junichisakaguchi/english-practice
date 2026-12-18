@@ -1,7 +1,7 @@
-import { StudyClock } from "./activity.js";
+import { StudyClock } from "./activity.js?v=6";
 const $ = (id) => document.getElementById(id);
-import { connect } from "./cloud.js?v=5";
-import { normalize, questionId as id, book } from "./sync.js?v=5";
+import { connect } from "./cloud.js?v=6";
+import { normalize, questionId as id, book } from "./sync.js?v=6";
 import { fsrs, createEmptyCard } from "./vendor.js";
 const day = 86400000;
 const modes = ["unit", "random", "multi", "all", "due"];
@@ -536,6 +536,7 @@ function page(name) {
   for (const b of nav.children)
     b.classList.toggle("active", b.dataset.page === name);
   if (name === "records") records();
+  if (name === "home" || name === "records") void journal.loadTime();
   if (name === "home") {
     refresh();
     journal.sync();
@@ -673,7 +674,7 @@ function refresh() {
   }
   const today = history.filter((h) => stamp(h.date) === stamp(Date.now()));
   $("today").innerHTML =
-    "<div class=row><b>" +
+    `<div class=row>学習時間<b class="studyTime" style="color:#12543e">${journal.timeLabel()}</b></div><div class=row><b>` +
     today.length +
     "問</b>すらすら・即答 " +
     fmt(rate(today), "%") +
@@ -771,7 +772,7 @@ function records() {
   $("summary").innerHTML =
     "<article class=hero>今日の回答<strong>" +
     (groups.get(today)?.length || 0) +
-    "</strong>累計 " +
+    `</strong>今日の学習時間　<b class="studyTime">${journal.timeLabel()}</b><br>累計 ` +
     history.length +
     "回<br>現在の教材　学習済み " +
     learned +
@@ -779,7 +780,7 @@ function records() {
     (data.length - learned) +
     "問</article>";
   $("graphs").innerHTML =
-    "<p><small>自己評価と正解表示までの時間は練習の目安です。英語力を客観的に測るものではありません。</small></p>";
+    "<p><small>学習時間は日本時間の0時から、回答と正解確認に使った時間を集計します。未計測の時間は含みません。</small></p><p><small>自己評価と正解表示までの時間は練習の目安です。英語力を客観的に測るものではありません。</small></p>";
   const count =
     +$("period").value || 1 + (today - Math.min(today, ...groups.keys())) / day;
   const days = Array.from(
@@ -856,3 +857,11 @@ if (
   !journal.state.queue.length
 )
   page("prefs");
+
+function refreshTime() {
+  if (!document.hidden && (!$("home").hidden || !$("records").hidden))
+    void journal.loadTime();
+}
+setInterval(refreshTime, 60000);
+document.addEventListener("visibilitychange", refreshTime);
+window.addEventListener("online", refreshTime);

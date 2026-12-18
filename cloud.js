@@ -1,4 +1,9 @@
-import { activityQueue } from "./activity.js";
+import {
+  activityQueue,
+  intervals,
+  duration,
+  todayStart,
+} from "./activity.js?v=6";
 import { createClient, get, set, del } from "./vendor.js";
 import {
   key,
@@ -7,7 +12,7 @@ import {
   Journal,
   planRecovery,
   syncVersion,
-} from "./sync.js?v=5";
+} from "./sync.js?v=6";
 import { url, publishableKey } from "./config.js";
 const $ = (id) => document.getElementById(id);
 function download(data) {
@@ -137,12 +142,67 @@ export async function connect(apply, schedule) {
       !!state.revision || !!state.queue.length || !$("migrate").onclick;
   };
   journal = new Journal(state, (v) => set(cache, v), rpc, notify, apply);
+  const timeKey = cache + ":today";
+  let spans = intervals((await get(timeKey)) || [], todayStart()),
+    fetching = false,
+    syncedDay,
+    offline = false;
+  function remember(events) {
+    spans = intervals([...spans, ...events], todayStart());
+    void set(timeKey, spans).catch(() => {
+      offline = true;
+    });
+  }
+  journal.timeLabel = () => {
+    const start = todayStart();
+    const ms = intervals(spans, start).reduce((n, e) => n + e.b - e.a, 0);
+    if (!ms)
+      return offline
+        ? "取得できません"
+        : syncedDay === start
+          ? "未計測"
+          : "確認中";
+    return duration(ms) + (offline ? "（暫定）" : "");
+  };
+  journal.loadTime = async () => {
+    if (fetching || document.hidden) return;
+    fetching = true;
+    const start = todayStart();
+    try {
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await client
+          .from("practice_activity")
+          .select("kind,a,b")
+          .eq("user_id", uid)
+          .gt("b", start)
+          .lt("a", start + 86400000)
+          .in("kind", ["answer", "review"])
+          .order("a")
+          .order("event_id")
+          .range(offset, offset + 999)
+          .abortSignal(AbortSignal.timeout(15000));
+        if (error) throw error;
+        remember(data);
+        if (data.length < 1000) break;
+      }
+      syncedDay = start;
+      offline = false;
+    } catch {
+      offline = true;
+    } finally {
+      fetching = false;
+      document
+        .querySelectorAll(".studyTime")
+        .forEach((el) => (el.textContent = journal.timeLabel()));
+    }
+  };
   journal.activity = await activityQueue(
     cache,
     get,
     set,
     rpc,
     (text) => ($("timeSync").textContent = text),
+    remember,
   );
   const syncAll = () => {
     journal.sync();

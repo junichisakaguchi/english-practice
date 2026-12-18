@@ -212,6 +212,16 @@ try {
         });
       }
     });
+    await p.route("**/rest/v1/practice_activity*", (r) => {
+      const a =
+        Math.floor((Date.now() + 32400000) / 86400000) * 86400000 - 32400000;
+      return r.fulfill({
+        json: [
+          { kind: "answer", a, b: a + 40000 },
+          { kind: "review", a: a + 30000, b: a + 75000 },
+        ],
+      });
+    });
     await p.goto(base);
     if (seed)
       await p.evaluate(
@@ -238,6 +248,13 @@ try {
     await p.evaluate((k) => JSON.parse(localStorage[k]), key),
     legacy,
   );
+  await p.click("[data-page=home]");
+  await p.waitForFunction(
+    () =>
+      document.querySelector("#today .studyTime")?.textContent === "1分15秒",
+  );
+  await p.click("#today");
+  assert.match(await p.innerText("#summary"), /1分15秒/);
   await p.click("[data-page=home]");
   await p.click("#resume");
   assert.equal(await p.innerText("#question"), "架空2");
