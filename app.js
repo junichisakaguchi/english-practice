@@ -345,6 +345,7 @@ function show() {
     ? queue[i].unit
     : "";
   $("question").textContent = queue[i].ja;
+  $("answerTime").hidden = true;
   $("reveal").hidden = false;
   $("answer").hidden = true;
   $("ratings").hidden = true;
@@ -362,6 +363,8 @@ $("reveal").onclick = () => {
   if (!q) return;
   shown = Date.now();
   clock.reveal();
+  $("answerTime").textContent = `回答時間 ${(clock.answer / 1000).toFixed(1)}秒`;
+  $("answerTime").hidden = false;
   $("answer").textContent = q.en;
   $("answer").hidden = false;
   $("ratings").hidden = false;

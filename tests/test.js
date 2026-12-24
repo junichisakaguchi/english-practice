@@ -259,7 +259,9 @@ try {
   await p.click("#resume");
   assert.equal(await p.innerText("#question"), "架空2");
   await p.route("**/rest/v1/rpc/practice_commit", (r) => r.abort());
+  assert.equal(await p.isVisible("#answerTime"), false);
   await p.click("#reveal");
+  assert.match(await p.innerText("#answerTime"), /^回答時間 \d+\.\d秒$/);
   await p.locator("#ratings button").nth(2).click();
   await p.waitForFunction(() =>
     document.querySelector("#badge").textContent.includes("エラー"),
