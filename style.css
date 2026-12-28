@@ -343,3 +343,24 @@ textarea {
 #library select {
   max-width: 100%;
 }
+.reflection summary {
+  padding: 12px 0;
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}
+.reflection details {
+  border-top: 1px solid #dfe9e4;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.reflection summary span {
+  display: block;
+  margin-top: 4px;
+  color: #20352f;
+  font-weight: 450;
+}
+.reflection [lang="en"] {
+  margin: 6px 0 14px;
+  color: var(--green);
+}

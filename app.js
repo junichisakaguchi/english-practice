@@ -794,6 +794,100 @@ async function dailyPlot(days, count) {
     slot.append(retry);
   }
 }
+function reviewLists(days, gains, stats) {
+  const questions = new Map(data.map((q) => [id(q), q]));
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function card(title, note, key) {
+    const box = add($("graphs"), "article");
+    box.className = "reflection";
+    box.id = key;
+    add(box, "b", title);
+    add(box, "small", note);
+    return box;
+  }
+  function question(parent, q, label) {
+    const row = add(parent, "details");
+    const title = add(row, "summary", label);
+    add(title, "span", q.ja);
+    add(row, "small", book(q) + " ・ " + q.unit);
+    add(row, "div", q.en).lang = "en";
+  }
+  const progress = card(
+    "できるようになった問題",
+    "前回の×・△から○・◎に変わった問題を、同じ日は1問につき1回数えます。",
+    "gains",
+  );
+  for (const t of [...days].reverse()) {
+    const changes = gains.get(t);
+    if (!changes) continue;
+    const group = add(progress, "details");
+    const d = new Date(t);
+    add(
+      group,
+      "summary",
+      d.getUTCFullYear() +
+        "/" +
+        (d.getUTCMonth() + 1) +
+        "/" +
+        d.getUTCDate() +
+        "　" +
+        changes.size +
+        "問",
+    );
+    for (const [k, { before, after }] of changes) {
+      question(
+        group,
+        questions.get(k) || after,
+        labels[before.rating - 1][0] + " → " + labels[after.rating - 1][0],
+      );
+    }
+  }
+  if (!progress.querySelector("details"))
+    add(progress, "p", "この期間に該当する問題はありません。");
+  const weak = [...stats.values()]
+    .filter((s) => s.misses && questions.has(s.key))
+    .sort(
+      (a, b) => b.misses / b.total - a.misses / a.total || b.misses - a.misses,
+    );
+  const box = card(
+    "苦手な問題　" + weak.length + "問",
+    "全期間の回答で×・△の割合が高い順です。同率なら×・△の回数が多い順です。",
+    "weak",
+  );
+  if (!weak.length) {
+    add(box, "p", "×・△の記録はありません。");
+    return;
+  }
+  const list = add(box, "details");
+  add(list, "summary", "苦手な問題を確認する");
+  let shown = 0;
+  const more = add(box, "button", "さらに表示");
+  function appendBatch() {
+    more.remove();
+    for (const s of weak.slice(shown, shown + 20)) {
+      question(
+        list,
+        questions.get(s.key),
+        Math.round((1000 * s.misses) / s.total) / 10 +
+          "%（" +
+          s.misses +
+          "/" +
+          s.total +
+          "回）　最新 " +
+          labels[s.last.rating - 1][0],
+      );
+      shown++;
+    }
+    if (shown < weak.length) list.append(more);
+  }
+  more.onclick = appendBatch;
+  appendBatch();
+}
 function records() {
   const today = stamp(Date.now()),
     groups = new Map(),
@@ -803,16 +897,27 @@ function records() {
     const k = JSON.stringify([q.unit, q.ja]);
     lookup.set(k, lookup.has(k) ? null : id(q));
   }
-  for (const h of history) {
+  const gains = new Map(),
+    stats = new Map();
+  for (const h of [...history].sort(
+    (a, b) => Date.parse(a.date) - Date.parse(b.date),
+  )) {
     const t = stamp(h.date);
     if (!groups.has(t)) groups.set(t, []);
     groups.get(t).push(h);
     const k = h.id ?? lookup.get(JSON.stringify([h.unit, h.ja]));
-    if (
-      k != null &&
-      (!latest.has(k) || Date.parse(latest.get(k).date) <= Date.parse(h.date))
-    )
-      latest.set(k, h);
+    if (k == null) continue;
+    const before = latest.get(k);
+    if (before?.rating <= 2 && h.rating >= 3) {
+      if (!gains.has(t)) gains.set(t, new Map());
+      gains.get(t).set(k, { before, after: h });
+    }
+    const stat = stats.get(k) || { key: k, misses: 0, total: 0 };
+    stat.total++;
+    if (h.rating <= 2) stat.misses++;
+    stat.last = h;
+    stats.set(k, stat);
+    latest.set(k, h);
   }
   const learned = data.filter(
     (q) => latest.has(id(q)) || Object.hasOwn(cards, id(q)),
@@ -836,6 +941,7 @@ function records() {
     (_, j) => today - (count - j - 1) * day,
   );
   void dailyPlot(days, +$("period").value);
+  reviewLists(days, gains, stats);
   const series = days.map((t) => groups.get(t) || []);
   plot(
     "日別回答数（回）",

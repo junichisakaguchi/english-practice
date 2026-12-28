@@ -1,11 +1,11 @@
 // Only cache the public UI. Never intercept Auth, RPCs, or other Pages sites.
 const prefix = "english-practice-shell-";
-const version = prefix + "8";
+const version = prefix + "9";
 const urls = [
   "./",
   "index.html",
   "style.css",
-  "app.js?v=8",
+  "app.js?v=9",
   "config.js",
   "cloud.js?v=8",
   "activity.js?v=6",

@@ -235,6 +235,11 @@ try {
     await p.waitForSelector("#app");
     return p;
   }
+  Object.assign(legacy.history[0], {
+    ja: "架空2",
+    rating: 1,
+    date: new Date(Date.now() - 10 * 86400000).toISOString(),
+  });
   const p = await device(true);
   const downloaded = p.waitForEvent("download");
   await p.click("#copy");
@@ -316,6 +321,17 @@ try {
   await p.waitForSelector("#home");
   await synced(p);
   await pc.click("#back");
+  await pc.click("[data-page=records]");
+  await pc.click("#gains > details > summary");
+  assert.match(await pc.innerText("#gains"), /× → ○/);
+  await pc.click("#gains details details summary");
+  assert.match(await pc.innerText("#gains"), /Example 2/);
+  await pc.click("#weak > details > summary");
+  const ranking = await pc
+    .locator("#weak details details summary")
+    .allTextContents();
+  assert.match(ranking[0], /100%.*架空3/);
+  assert.match(ranking[1], /50%.*架空2/);
   await pc.click("[data-page=prefs]");
   await pc.click("#manage");
   await pc.fill("#titleInput", "教材B");
