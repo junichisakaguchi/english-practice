@@ -737,7 +737,7 @@ function plot(
   format = String,
 ) {
   const box = document.createElement("article");
-  const max = limit || values.reduce((a, b) => Math.max(a, b), 1);
+  const max = limit || values.reduce((a, b) => Math.max(a, b ?? 0), 1);
   box.innerHTML = "<b>" + title + "</b><div class=plot></div>";
   const root = box.lastChild;
   days.forEach((t, j) => {
@@ -747,7 +747,7 @@ function plot(
     col.innerHTML =
       (v == null ? "—" : format(v)) +
       '<i style="height:' +
-      (65 * v) / max +
+      (65 * (v ?? 0)) / max +
       'px"></i>' +
       (d.getUTCMonth() + 1) +
       "/" +

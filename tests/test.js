@@ -264,6 +264,12 @@ try {
   await p.waitForSelector("#dailyTime .plot");
   const bars = p.locator("#dailyTime .plot div");
   assert.equal(await bars.count(), 7);
+  assert.deepEqual(
+    await bars.locator("i").evaluateAll((items) =>
+      items.map((bar) => bar.getBoundingClientRect().height),
+    ),
+    [0, 0, 0, 0, 0, 39, 65],
+  );
   assert.match(await bars.nth(5).textContent(), /^0:45/);
   assert.match(await bars.last().textContent(), /^1:15/);
   await p.selectOption("#period", "30");
