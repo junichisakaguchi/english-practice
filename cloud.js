@@ -164,27 +164,55 @@ export async function connect(apply, schedule) {
           : "確認中";
     return duration(ms) + (offline ? "（暫定）" : "");
   };
+  async function readActivity(start, end) {
+    const rows = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await client
+        .from("practice_activity")
+        .select("kind,a,b")
+        .eq("user_id", uid)
+        .gt("b", start)
+        .lt("a", end)
+        .in("kind", ["answer", "review"])
+        .order("a")
+        .order("event_id")
+        .range(offset, offset + 999)
+        .abortSignal(AbortSignal.timeout(15000));
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) break;
+    }
+    return rows;
+  }
+  journal.dailyTime = async (count) => {
+    const today = todayStart(),
+      day = 86400000;
+    const start = count ? today - (count - 1) * day : 0;
+    const rows = await readActivity(start, today + day);
+    const byDay = new Map();
+    for (const row of [...rows, ...spans]) {
+      for (
+        let t = Math.max(start, todayStart(row.a));
+        t < row.b && t <= today;
+        t += day
+      ) {
+        if (!byDay.has(t)) byDay.set(t, []);
+        byDay.get(t).push(row);
+      }
+    }
+    const totals = new Map();
+    for (const [t, events] of byDay) {
+      const ms = intervals(events, t).reduce((sum, e) => sum + (e.b - e.a), 0);
+      if (ms) totals.set(t + 32400000, ms);
+    }
+    return totals;
+  };
   journal.loadTime = async () => {
     if (fetching || document.hidden) return;
     fetching = true;
     const start = todayStart();
     try {
-      for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await client
-          .from("practice_activity")
-          .select("kind,a,b")
-          .eq("user_id", uid)
-          .gt("b", start)
-          .lt("a", start + 86400000)
-          .in("kind", ["answer", "review"])
-          .order("a")
-          .order("event_id")
-          .range(offset, offset + 999)
-          .abortSignal(AbortSignal.timeout(15000));
-        if (error) throw error;
-        remember(data);
-        if (data.length < 1000) break;
-      }
+      remember(await readActivity(start, start + 86400000));
       syncedDay = start;
       offline = false;
     } catch {

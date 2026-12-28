@@ -1,6 +1,6 @@
 import { StudyClock } from "./activity.js?v=6";
 const $ = (id) => document.getElementById(id);
-import { connect } from "./cloud.js?v=6";
+import { connect } from "./cloud.js?v=8";
 import { normalize, questionId as id, book } from "./sync.js?v=6";
 import { fsrs, createEmptyCard } from "./vendor.js";
 const day = 86400000;
@@ -363,7 +363,8 @@ $("reveal").onclick = () => {
   if (!q) return;
   shown = Date.now();
   clock.reveal();
-  $("answerTime").textContent = `回答時間 ${(clock.answer / 1000).toFixed(1)}秒`;
+  $("answerTime").textContent =
+    `回答時間 ${(clock.answer / 1000).toFixed(1)}秒`;
   $("answerTime").hidden = false;
   $("answer").textContent = q.en;
   $("answer").hidden = false;
@@ -727,7 +728,14 @@ function finish() {
   };
   page("done");
 }
-function plot(title, days, values, limit) {
+function plot(
+  title,
+  days,
+  values,
+  limit,
+  target = $("graphs"),
+  format = String,
+) {
   const box = document.createElement("article");
   const max = limit || values.reduce((a, b) => Math.max(a, b), 1);
   box.innerHTML = "<b>" + title + "</b><div class=plot></div>";
@@ -737,7 +745,7 @@ function plot(title, days, values, limit) {
       v = values[j],
       col = document.createElement("div");
     col.innerHTML =
-      (v ?? "—") +
+      (v == null ? "—" : format(v)) +
       '<i style="height:' +
       (65 * v) / max +
       'px"></i>' +
@@ -746,8 +754,45 @@ function plot(title, days, values, limit) {
       d.getUTCDate();
     root.append(col);
   });
-  $("graphs").append(box);
+  target.append(box);
   root.scrollLeft = root.scrollWidth;
+}
+async function dailyPlot(days, count) {
+  const slot = document.createElement("div");
+  slot.id = "dailyTime";
+  slot.textContent = "日別学習時間を読み込んでいます…";
+  $("graphs").append(slot);
+  try {
+    const totals = await journal.dailyTime(count);
+    if (!slot.isConnected) return;
+    const dates = [...days];
+    if (!count) {
+      const first = Math.min(dates[0], ...totals.keys());
+      for (let t = dates[0] - day; t >= first; t -= day) dates.unshift(t);
+    }
+    slot.replaceChildren();
+    plot(
+      "日別学習時間（分：秒）",
+      dates,
+      dates.map((t) => totals.get(t)),
+      undefined,
+      slot,
+      (ms) => {
+        const seconds = Math.floor(ms / 1000);
+        return seconds
+          ? Math.floor(seconds / 60) +
+              ":" +
+              String(seconds % 60).padStart(2, "0")
+          : "<1秒";
+      },
+    );
+  } catch {
+    slot.textContent = "日別学習時間を取得できませんでした。";
+    const retry = document.createElement("button");
+    retry.textContent = "再試行";
+    retry.onclick = records;
+    slot.append(retry);
+  }
 }
 function records() {
   const today = stamp(Date.now()),
@@ -783,13 +828,14 @@ function records() {
     (data.length - learned) +
     "問</article>";
   $("graphs").innerHTML =
-    "<p><small>学習時間は日本時間の0時から、回答と正解確認に使った時間を集計します。未計測の時間は含みません。</small></p><p><small>自己評価と正解表示までの時間は練習の目安です。英語力を客観的に測るものではありません。</small></p>";
+    "<p><small>学習時間は日本時間の0時から、回答と正解確認に使った時間を集計します。未計測の時間は含みません。日別学習時間の「—」は計測記録がない日です。</small></p><p><small>自己評価と正解表示までの時間は練習の目安です。英語力を客観的に測るものではありません。</small></p>";
   const count =
     +$("period").value || 1 + (today - Math.min(today, ...groups.keys())) / day;
   const days = Array.from(
     { length: count },
     (_, j) => today - (count - j - 1) * day,
   );
+  void dailyPlot(days, +$("period").value);
   const series = days.map((t) => groups.get(t) || []);
   plot(
     "日別回答数（回）",
