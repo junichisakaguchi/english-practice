@@ -165,7 +165,9 @@ const server = createServer(async (req, res) => {
       : await readFile(file),
   );
 }).listen(0, "127.0.0.1");
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+});
 try {
   const base = "http://127.0.0.1:" + server.address().port;
   async function device(seed) {
@@ -173,6 +175,22 @@ try {
     p.setDefaultTimeout(6000);
     p.on("pageerror", (e) => console.error(e.message));
     p.on("dialog", (d) => d.accept());
+    await p.route("**/rest/v1/question_explanations*", (r) => {
+      const params = new URL(r.request().url()).searchParams;
+      assert.equal(params.get("user_id"), "eq." + b);
+      if (params.get("qid") !== "eq.test2")
+        return seed ? r.abort() : r.fulfill({ json: [] });
+      return r.fulfill({
+        json: [
+          {
+            question_text: "<b>質問</b>",
+            explanation: "理由",
+            alternatives: ["A", "B"],
+          },
+          { question_text: "質問2", explanation: "理由2", alternatives: "C" },
+        ],
+      });
+    });
     await p.route("**/auth/v1/**", (r) =>
       r.fulfill({
         json: r.request().url().endsWith("/user")
@@ -282,7 +300,21 @@ try {
   assert.equal(await p.innerText("#pattern"), "SVOO");
   await p.route("**/rest/v1/rpc/practice_commit", (r) => r.abort());
   assert.equal(await p.isVisible("#answerTime"), false);
+  assert.equal(await p.isVisible("#explanations summary"), false);
   await p.click("#reveal");
+  const summary = p.locator("#explanations summary");
+  await summary.waitFor();
+  assert.equal(await summary.innerText(), "ChatGPTの解説・別解");
+  assert.equal(await p.isVisible("#explanations dl:first-of-type"), false);
+  await summary.click();
+  assert.deepEqual(await p.locator("#explanations dd").allInnerTexts(), [
+    "<b>質問</b>",
+    "理由",
+    "A\nB",
+    "質問2",
+    "理由2",
+    "C",
+  ]);
   assert.match(await p.innerText("#answerTime"), /^回答時間 \d+\.\d秒$/);
   await p.locator("#ratings button").nth(2).click();
   await p.waitForFunction(() =>
@@ -312,6 +344,7 @@ try {
     await page.click("#resume");
     assert.equal(await page.innerText("#question"), "架空3");
     await page.click("#reveal");
+    assert.equal(await page.isVisible("#explanations summary"), false);
   }
   await pc.locator("#ratings button").nth(1).click();
   await synced(pc);

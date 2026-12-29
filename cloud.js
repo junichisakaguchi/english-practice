@@ -153,6 +153,14 @@ export async function connect(apply, schedule) {
       offline = true;
     });
   }
+  journal.explanations = async (qid) => {
+    const { data, error } = await client
+      .from("question_explanations")
+      .select("question_text,explanation,alternatives")
+      .eq("user_id", uid)
+      .eq("qid", qid);
+    return error ? [] : data;
+  };
   journal.timeLabel = () => {
     const start = todayStart();
     const ms = intervals(spans, start).reduce((n, e) => n + e.b - e.a, 0);

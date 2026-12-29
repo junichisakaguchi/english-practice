@@ -1,6 +1,6 @@
 import { StudyClock } from "./activity.js?v=6";
 const $ = (id) => document.getElementById(id);
-import { connect } from "./cloud.js?v=8";
+import { connect } from "./cloud.js?v=9";
 import { normalize, questionId as id, book } from "./sync.js?v=6";
 import { fsrs, createEmptyCard } from "./vendor.js";
 const day = 86400000;
@@ -398,6 +398,40 @@ function show() {
   $("idle").hidden = true;
 }
 
+async function showExplanations(qid) {
+  const panel = document.createElement("details");
+  panel.hidden = true;
+  $("explanations").replaceChildren(panel);
+  try {
+    const rows = await journal.explanations(qid);
+    if (!panel.isConnected || !rows?.length) return;
+    const summary = document.createElement("summary");
+    summary.textContent = "ChatGPTの解説・別解";
+    panel.append(summary);
+    for (const { question_text, explanation, alternatives } of rows) {
+      const list = Array.isArray(alternatives) ? alternatives : [alternatives];
+      const entry = document.createElement("dl");
+      for (const [label, value] of [
+        ["質問", question_text],
+        ["解説", explanation],
+        ["正しい別解", list.filter(Boolean).join("\n")],
+      ]) {
+        if (!value) continue;
+        const title = document.createElement("dt");
+        title.textContent = label;
+        const body = document.createElement("dd");
+        body.textContent = value;
+        entry.append(title, body);
+      }
+      if (entry.childElementCount) panel.append(entry);
+    }
+    panel.hidden = !panel.querySelector("dl");
+  } catch {
+    // Optional content must never block grading, including offline.
+    panel.remove();
+  }
+}
+
 $("reveal").onclick = () => {
   let q = queue[i];
   if (!q) return;
@@ -410,6 +444,7 @@ $("reveal").onclick = () => {
   $("answer").hidden = false;
   $("ratings").hidden = false;
   $("audio").hidden = false;
+  void showExplanations(id(q));
   const paper = $("paper"),
     audio = $("audio");
   if (
@@ -572,6 +607,7 @@ $("restore").onchange = async () => {
 };
 const nav = document.querySelector("nav");
 function page(name) {
+  $("explanations").replaceChildren();
   if (name !== "study" && clock.run) clock.end();
   stopAudio();
   for (const s of document.querySelectorAll("section"))
