@@ -265,14 +265,16 @@ try {
   const bars = p.locator("#dailyTime .plot div");
   assert.equal(await bars.count(), 7);
   assert.deepEqual(
-    await bars.locator("i").evaluateAll((items) =>
-      items.map((bar) => bar.getBoundingClientRect().height),
-    ),
+    await bars
+      .locator("i")
+      .evaluateAll((items) =>
+        items.map((bar) => bar.getBoundingClientRect().height),
+      ),
     [0, 0, 0, 0, 0, 39, 65],
   );
   assert.match(await bars.nth(5).textContent(), /^0:45/);
   assert.match(await bars.last().textContent(), /^1:15/);
-  await p.selectOption("#period", "30");
+  await p.click('#period button[value="30"]');
   await p.waitForSelector("#dailyTime .plot div:nth-child(30)");
   await p.click("[data-page=home]");
   await p.click("#resume");
@@ -328,6 +330,7 @@ try {
   await synced(p);
   await pc.click("#back");
   await pc.click("[data-page=records]");
+  await pc.click("[data-view=questions]");
   await pc.click("#gains > details > summary");
   assert.match(await pc.innerText("#gains"), /× → ○/);
   await pc.click("#gains details details summary");
@@ -367,7 +370,21 @@ try {
     document.querySelector("#size").textContent.includes("5問"),
   );
   await p.click("[data-page=home]");
-  await p.selectOption("#material", "教材B");
+  await p.locator("#shelf button").filter({ hasText: "教材B" }).click();
+  await p.click("#several");
+  await p.click("#clearAll");
+  assert.ok(await p.isDisabled("#begin"));
+  await p.click("#selectAll");
+  assert.match(await p.innerText("#selectedCount"), /2問/);
+  await p.click("#toVolume");
+  await p.click("#chapters button");
+  assert.ok(await p.locator("#sentences small").first().isHidden());
+  await p.check("#showEnglish");
+  assert.ok(await p.locator("#sentences small").first().isVisible());
+  await p.locator("#sentences button").first().click();
+  assert.equal(await p.inputValue("#ja"), "編集済み");
+  await p.click("#closeLib");
+  assert.equal(await p.locator("#sentences button").count(), 2);
   await p.click("#begin");
   assert.equal(await p.innerText("#question"), "編集済み");
   console.log(
@@ -376,7 +393,16 @@ try {
 
   await p.click("#exit");
   await p.click("[data-page=records]");
+  await p.click("[data-view=units]");
+  assert.ok(await p.isHidden("#period"));
   assert.match(await p.innerText("#graphs"), /教材B/);
+  await p.click("[data-view=trend]");
+  for (const metric of ["answers", "rate", "speed", "due"]) {
+    await p.click(`#metric button[value="${metric}"]`);
+    assert.equal(await p.locator("#graphs .plot").count(), 1);
+  }
+  assert.ok(await p.isHidden("#period"));
+  assert.equal(await p.locator("#graphs .plot div").count(), 7);
   await p.click("[data-page=prefs]");
   await synced(p);
   await p.waitForFunction(

@@ -46,20 +46,40 @@
         <button id="resume" hidden>
           前回の続きから　→<small id="detail"></small>
         </button>
-        <h2>新しく練習する</h2>
-        <button id="import">教材を読み込む　›</button>
-        <article id="form" hidden>
-          <select id="material" aria-label="教材"></select
-          ><select id="mode" aria-label="出題モード">
-            <option value="unit">単元別・順番</option>
-            <option value="random">単元別・ランダム</option>
-            <option value="multi">複数単元・ランダム</option>
-            <option value="all">全問題・ランダム</option>
-            <option value="due">FSRS復習</option>
-          </select>
-          <div id="singleUnit">
-            <select id="unit" aria-label="単元"></select>
-          </div>
+        <div class="heading">
+          <h2>教材</h2>
+          <button id="import">＋ 教材を追加</button>
+        </div>
+        <div id="shelf"></div>
+        <h2>今日の学習</h2>
+        <button id="today"></button>
+      </section>
+      <section hidden id="volume">
+        <header><button id="toShelf">‹ 教材一覧</button></header>
+        <h1 id="bookName"></h1>
+        <small id="bookInfo"></small>
+        <div class="tools">
+          <button id="whole">全問ランダム</button
+          ><button id="several">複数単元を選択</button>
+        </div>
+        <h2>単元</h2>
+        <div id="chapters"></div>
+      </section>
+      <section hidden id="lesson">
+        <header><button id="toVolume"></button></header>
+        <h1 id="lessonName"></h1>
+        <article id="form">
+          <select hidden id="material" aria-label="教材"></select>
+          <select hidden id="unit" aria-label="単元"></select>
+          <label id="singleUnit"
+            >出題順<select id="mode" aria-label="出題モード">
+              <option value="unit">順番どおり</option>
+              <option value="random">ランダム</option>
+              <option hidden value="multi">複数単元・ランダム</option>
+              <option hidden value="all">全問題・ランダム</option>
+              <option hidden value="due">FSRS復習</option>
+            </select></label
+          >
           <div id="multiUnit" hidden>
             <button id="selectAll">すべて選択</button>
             <button id="clearAll">解除</button>
@@ -68,8 +88,16 @@
           </div>
           <button id="begin" class="primary">練習を始める　→</button>
         </article>
-        <h2>今日の学習</h2>
-        <button id="today"></button>
+        <div id="examples">
+          <div class="heading">
+            <h2 id="exampleCount"></h2>
+            <button id="newQuestion">＋ 問題を追加</button>
+          </div>
+          <label id="translation"
+            >英訳を表示<input type="checkbox" id="showEnglish"
+          /></label>
+          <div id="sentences"></div>
+        </div>
       </section>
       <section hidden id="study">
         <header>
@@ -87,7 +115,12 @@
         <small hidden id="idle"
           >計測を一時停止中です。タップで再開します。</small
         >
-        <small id="answerTime" hidden aria-live="polite" style="text-align: center"></small>
+        <small
+          id="answerTime"
+          hidden
+          aria-live="polite"
+          style="text-align: center"
+        ></small>
         <footer>
           <button class="primary" id="reveal">正解を表示</button>
           <div id="ratings" hidden></div>
@@ -102,12 +135,41 @@
       <section hidden id="records">
         <header>学習記録</header>
         <div id="summary"></div>
-        <select id="period" aria-label="集計期間">
-          <option value="7">直近7日</option>
-          <option value="30">直近30日</option>
-          <option value="0">全期間</option>
-        </select>
+        <div id="views" role="group" aria-label="記録の表示">
+          <button data-view="trend" aria-pressed="true">学習の推移</button>
+          <button data-view="questions" aria-pressed="false">問題別</button>
+          <button data-view="units" aria-pressed="false">単元別</button>
+        </div>
+        <div id="filters">
+          <div id="metric" role="group" aria-label="グラフの項目">
+            <button value="time" aria-pressed="true">学習時間</button>
+            <button value="answers" aria-pressed="false">回答数</button>
+            <button
+              value="rate"
+              aria-pressed="false"
+              aria-label="すらすら・即答率"
+            >
+              即答率
+            </button>
+            <button value="speed" aria-pressed="false">回答時間</button>
+            <button value="due" aria-pressed="false">復習予定</button>
+          </div>
+          <div id="period" role="group" aria-label="集計期間">
+            <button value="7" aria-pressed="true">直近7日</button>
+            <button value="30" aria-pressed="false">直近30日</button>
+            <button value="0" aria-pressed="false">全期間</button>
+          </div>
+        </div>
         <div id="graphs"></div>
+        <details id="method">
+          <summary>集計方法について</summary>
+          <p>
+            日本時間の0時を日付の区切りとし、回答と正解確認に使った時間を集計します。未計測の時間は含みません。学習時間の「—」は計測記録のない日です。
+          </p>
+          <p>
+            すらすら・即答率は自己評価が○・◎の割合です。回答時間は正解を表示するまでの時間です。どちらも練習の目安です。
+          </p>
+        </details>
       </section>
       <section hidden id="prefs">
         <header>設定</header>
@@ -201,6 +263,6 @@
       </nav>
       <div role="status" id="status"></div>
     </main>
-    <script type="module" src="app.js?v=10"></script>
+    <script type="module" src="app.js?v=11"></script>
   </body>
 </html>

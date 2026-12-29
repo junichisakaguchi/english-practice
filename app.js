@@ -61,6 +61,13 @@ function apply(remote) {
   if (!$("study").hidden || !$("library").hidden || !$("done").hidden)
     return false;
   const s = structuredClone(remote);
+  if (!$("volume").hidden || !$("lesson").hidden)
+    Object.assign(s.settings, {
+      material: $("material").value,
+      mode: $("mode").value,
+      unit: $("unit").value,
+      units: selectedUnits(),
+    });
   data = s.data;
   history = s.history;
   cards = Object.assign(Object.create(null), s.cards);
@@ -160,6 +167,7 @@ function scope() {
 }
 function updateCount() {
   let units = selectedUnits();
+  if ($("mode").value === "multi") $("begin").disabled = !units.length;
   $("selectedCount").textContent =
     units.length +
     "単元・" +
@@ -538,7 +546,12 @@ function page(name) {
     s.hidden = s.id !== name;
   nav.hidden = ["study", "done"].includes(name);
   for (const b of nav.children)
-    b.classList.toggle("active", b.dataset.page === name);
+    b.classList.toggle(
+      "active",
+      b.dataset.page === (["volume", "lesson"].includes(name) ? "home" : name),
+    );
+  if (name === "volume") drawVolume();
+  if (name === "lesson") drawLesson();
   if (name === "records") records();
   if (name === "home" || name === "records") void journal.loadTime();
   if (name === "home") {
@@ -551,13 +564,118 @@ function page(name) {
 for (const b of nav.children) b.onclick = () => page(b.dataset.page);
 $("exit").onclick = $("back").onclick = () => page("home");
 $("today").onclick = () => page("records");
-$("import").onclick = () => page("prefs");
-$("copy").onclick = () => $("backupOld").click();
-$("manage").onclick = () => {
+function entry(parent, title, detail, action, marker) {
+  const row = document.createElement("button");
+  row.className = "entry";
+  if (marker) {
+    const icon = document.createElement("span");
+    icon.textContent = marker;
+    row.append(icon);
+  }
+  const text = document.createElement("div");
+  text.textContent = title;
+  const sub = document.createElement("small");
+  sub.textContent = detail;
+  text.append(sub);
+  row.append(text);
+  row.onclick = action;
+  $(parent).append(row);
+}
+function summary(qs) {
+  const due = qs.filter((q) => cards[id(q)]?.due <= Date.now()).length;
+  return qs.length + "問" + (due ? "　復習 " + due + "問" : "");
+}
+function drawShelf() {
+  $("shelf").replaceChildren();
+  const groups = new Map();
+  for (const q of data) {
+    if (!groups.has(book(q))) groups.set(book(q), []);
+    groups.get(book(q)).push(q);
+  }
+  if (!groups.size)
+    $("shelf").textContent = "教材を追加すると、単元ごとに練習できます。";
+  function volume(title, qs, marker) {
+    entry(
+      "shelf",
+      title || "すべての教材",
+      new Set(qs.map((q) => q.unit)).size + "単元　" + summary(qs),
+      () => {
+        $("material").value = title;
+        settings.material = title;
+        init();
+        page("volume");
+      },
+      marker,
+    );
+  }
+  let index = 0;
+  for (const [title, qs] of groups)
+    volume(title, qs, String(++index).padStart(2, "0"));
+  if (groups.size > 1) volume("", data, "∞");
+}
+function drawVolume() {
+  const qs = scope();
+  $("bookName").textContent = $("material").value || "すべての教材";
+  $("bookInfo").textContent = $("unit").length + "単元　" + summary(qs);
+  $("chapters").replaceChildren();
+  for (const option of $("unit").options) {
+    const items = qs.filter((q) => q.unit === option.value);
+    entry("chapters", option.value, summary(items), () => {
+      $("unit").value = option.value;
+      openLesson($("mode").value === "random" ? "random" : "unit");
+    });
+  }
+}
+$("showEnglish").onchange = () =>
+  $("sentences").classList.toggle("translated", $("showEnglish").checked);
+function openLesson(m) {
+  $("showEnglish").checked = false;
+  $("showEnglish").onchange();
+  $("mode").value = m;
+  updateMode();
+  $("form").onchange();
+  page("lesson");
+}
+function drawLesson() {
+  const m = $("mode").value;
+  $("toVolume").textContent = "‹ " + ($("material").value || "すべての教材");
+  $("lessonName").textContent =
+    m === "multi"
+      ? "複数単元・ランダム"
+      : m === "all"
+        ? "全問ランダム"
+        : $("unit").value;
+  $("examples").hidden = $("singleUnit").hidden;
+  $("sentences").replaceChildren();
+  if ($("examples").hidden) return;
+  const items = scope().filter((q) => q.unit === $("unit").value);
+  $("exampleCount").textContent = "問題（" + items.length + "）";
+  for (const q of items) entry("sentences", q.ja, q.en, () => editQuestion(q));
+}
+$("whole").onclick = () => openLesson("all");
+$("several").onclick = () => openLesson("multi");
+$("toShelf").onclick = () => page("home");
+$("toVolume").onclick = () => page("volume");
+$("newQuestion").onclick = () => editQuestion();
+let editorOrigin = "prefs";
+function editQuestion(q) {
+  editorOrigin = document.querySelector("#app > section:not([hidden])").id;
   page("library");
   editor();
+  $("titleInput").value = editorOrigin === "lesson" ? $("material").value : "";
+  if (q) {
+    $("edit").value = data.indexOf(q);
+    $("edit").onchange();
+  } else if (editorOrigin === "lesson") $("unitInput").value = $("unit").value;
+  $("closeLib").textContent = editorOrigin === "lesson" ? "‹ 問題一覧" : "戻る";
+}
+
+$("import").onclick = $("manage").onclick = () => editQuestion();
+$("copy").onclick = () => $("backupOld").click();
+$("closeLib").onclick = () => {
+  $("status").textContent = "";
+  page(editorOrigin);
 };
-$("closeLib").onclick = () => page("prefs");
 function editor() {
   $("edit").replaceChildren(
     new Option("＋ 新しい問題", ""),
@@ -657,12 +775,16 @@ function refresh() {
     ? ""
     : data.length
       ? "今は復習する問題がありません"
-      : "設定から教材を読み込んでください";
+      : "まずは教材を追加してください";
   $("form").hidden = !data.length;
-  $("import").hidden = !!data.length;
+  if (!$("home").hidden) drawShelf();
+  if (!$("volume").hidden) drawVolume();
+  if (!$("lesson").hidden) drawLesson();
   $("size").textContent =
     "教材 " + new Set(data.map(book)).size + "件 ・ " + data.length + "問";
-  $("begin").disabled = $("mode").value === "due" && !n;
+  $("begin").disabled =
+    ($("mode").value === "due" && !n) ||
+    ($("mode").value === "multi" && !selectedUnits().length);
   $("resume").hidden = !pending;
   if (pending) {
     const keys = new Set(data.map(id));
@@ -717,7 +839,7 @@ function finish() {
       $("mode").value = "unit";
       updateMode();
       page("home");
-      $("mode").focus();
+      $("import").focus();
     } else if (mode === "due") begin(mode);
     else {
       queue = mode === "unit" ? queue : shuffle(queue);
@@ -761,7 +883,7 @@ async function dailyPlot(days, count) {
   const slot = document.createElement("div");
   slot.id = "dailyTime";
   slot.textContent = "日別学習時間を読み込んでいます…";
-  $("graphs").append(slot);
+  $("graphs").prepend(slot);
   try {
     const totals = await journal.dailyTime(count);
     if (!slot.isConnected) return;
@@ -922,48 +1044,67 @@ function records() {
   const learned = data.filter(
     (q) => latest.has(id(q)) || Object.hasOwn(cards, id(q)),
   ).length;
-  $("summary").innerHTML =
-    "<article class=hero>今日の回答<strong>" +
-    (groups.get(today)?.length || 0) +
-    `</strong>今日の学習時間　<b class="studyTime">${journal.timeLabel()}</b><br>累計 ` +
-    history.length +
-    "回<br>現在の教材　学習済み " +
-    learned +
-    "問 ・ 未学習 " +
-    (data.length - learned) +
-    "問</article>";
+  const answers = groups.get(today) || [];
+  $("summary").innerHTML = `<article>
+    <b>今日の学習</b>
+    <div class="todayStats">
+      <div>学習時間<b class="studyTime">${journal.timeLabel()}</b></div>
+      <div>回答数<b>${answers.length}回</b></div>
+      <div>すらすら・即答<b>${fmt(rate(answers), "%")}</b></div>
+    </div></article>`;
+  const view = $("views").querySelector('[aria-pressed="true"]').dataset.view;
+  const metric = selectedFilter("metric");
+  $("graphs").replaceChildren();
+  $("filters").hidden = view === "units";
+  $("metric").hidden = view !== "trend";
+  $("period").hidden = view === "trend" && metric === "due";
+  if (view !== "units") {
+    const count =
+      +selectedFilter("period") ||
+      1 + (today - Math.min(today, ...groups.keys())) / day;
+    const days = Array.from(
+      { length: count },
+      (_, j) => today - (count - j - 1) * day,
+    );
+    if (view === "questions") {
+      reviewLists(days, gains, stats);
+      return;
+    }
+    const series = days.map((t) => groups.get(t) || []);
+    if (metric === "time") void dailyPlot(days, +selectedFilter("period"));
+    if (metric === "answers")
+      plot(
+        "日別回答数（回）",
+        days,
+        series.map((a) => a.length),
+      );
+    if (metric === "rate")
+      plot("すらすら・即答率（%）", days, series.map(rate), 100);
+    if (metric === "speed")
+      plot("回答時間の中央値（秒）", days, series.map(median));
+    if (metric === "due") {
+      const future = Array.from({ length: 7 }, (_, j) => today + j * day);
+      plot(
+        "今後7日間の復習予定（問）",
+        future,
+        future.map(
+          (t) =>
+            data.filter((q) => Math.max(today, stamp(cards[id(q)]?.due)) === t)
+              .length,
+        ),
+      );
+    }
+    const note = document.createElement("small");
+    note.textContent =
+      metric === "due"
+        ? "今日の予定には期限を過ぎた問題も含みます。"
+        : "全期間の累計回答数　" + history.length + "回";
+    $("graphs").append(note);
+    return;
+  }
   $("graphs").innerHTML =
-    "<p><small>学習時間は日本時間の0時から、回答と正解確認に使った時間を集計します。未計測の時間は含みません。日別学習時間の「—」は計測記録がない日です。</small></p><p><small>自己評価と正解表示までの時間は練習の目安です。英語力を客観的に測るものではありません。</small></p>";
-  const count =
-    +$("period").value || 1 + (today - Math.min(today, ...groups.keys())) / day;
-  const days = Array.from(
-    { length: count },
-    (_, j) => today - (count - j - 1) * day,
-  );
-  void dailyPlot(days, +$("period").value);
-  reviewLists(days, gains, stats);
-  const series = days.map((t) => groups.get(t) || []);
-  plot(
-    "日別回答数（回）",
-    days,
-    series.map((a) => a.length),
-  );
-  plot("すらすら・即答率（%）", days, series.map(rate), 100);
-  plot("回答時間の中央値（秒）", days, series.map(median));
-  const future = Array.from({ length: 7 }, (_, j) => today + j * day);
-  plot(
-    "復習予定（問・初日は期限超過を含む）",
-    future,
-    future.map(
-      (t) =>
-        data.filter((q) => Math.max(today, stamp(cards[id(q)]?.due)) === t)
-          .length,
-    ),
-  );
-  $("graphs").insertAdjacentHTML(
-    "beforeend",
-    "<h2>単元別の最新評価</h2><small>各問題の直近の評価からすらすら・即答率を表示</small>",
-  );
+    `<p>学習済み ${learned}問　未学習 ${data.length - learned}問</p>
+  <small>各単元の評価済み問題数と、最新評価でのすらすら・即答率です。</small>`;
   for (const name of new Set(data.map(book))) {
     const list = data.filter((q) => book(q) === name);
     const heading = document.createElement("h2");
@@ -994,7 +1135,19 @@ function records() {
     }
   }
 }
-$("period").onchange = records;
+function selectedFilter(group) {
+  return $(group).querySelector('[aria-pressed="true"]').value;
+}
+for (const group of [$("views"), $("metric"), $("period")]) {
+  for (const button of group.children) {
+    button.onclick = () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      for (const item of group.children)
+        item.setAttribute("aria-pressed", String(item === button));
+      records();
+    };
+  }
+}
 let timer;
 new MutationObserver(() => {
   clearTimeout(timer);

@@ -364,3 +364,262 @@ textarea {
   margin: 6px 0 14px;
   color: var(--green);
 }
+
+/* 教材一覧と単元 */
+#home .hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 18px 20px;
+  background: #124f41;
+  color: #f3fff9;
+  font-size: 13px;
+}
+#home strong {
+  font-size: 34px;
+  margin: 0;
+  grid-column: 1;
+}
+#review {
+  grid-area: 1/2/3/3;
+  background: #c3f3d4;
+  color: #103f34;
+  font-size: 15px;
+  min-height: 46px;
+}
+#empty {
+  grid-column: 1/-1;
+  font-weight: 400;
+  color: #ccedde;
+}
+.heading,
+.tools,
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.heading {
+  justify-content: space-between;
+  margin: 16px 0 6px;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.heading button,
+#volume header button,
+#lesson header button {
+  background: transparent;
+  padding: 6px 0;
+  font-size: 14px;
+  text-align: left;
+}
+.tools {
+  margin: 20px 0;
+  gap: 8px;
+}
+.tools button {
+  flex: 1;
+  font-size: 14px;
+  padding: 8px;
+  background: #e1efe9;
+}
+#volume h1,
+#lesson h1 {
+  font-size: 25px;
+  text-align: left;
+  margin: 0 0 8px;
+  line-height: 1.45;
+}
+#volume header,
+#lesson header {
+  margin-bottom: 8px;
+}
+#chapters,
+#sentences {
+  border: 1px solid #dfebe5;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.entry {
+  width: 100%;
+  text-align: left;
+  background: white;
+  color: #183c32;
+  padding: 15px 16px;
+  border-radius: 0;
+  line-height: 1.5;
+}
+.entry + .entry {
+  border-top: 1px solid #e5eee9;
+}
+.entry div {
+  flex: 1;
+  min-width: 0;
+}
+.entry small {
+  margin-top: 4px;
+}
+.entry::after {
+  content: "›";
+  font: 24px Arial;
+  color: #658578;
+}
+#shelf .entry {
+  margin-bottom: 10px;
+  border: 1px solid #dce9e1;
+  border-radius: 16px;
+  font-size: 16px;
+}
+.entry span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 52px;
+  background: #d1ebde;
+  color: #205848;
+  border-radius: 3px 8px 8px 3px;
+  border-left: 5px solid #69aa92;
+  font: 600 15px Georgia;
+}
+.entry:nth-child(3n + 2) span {
+  background: #ffeacc;
+  color: #895922;
+  border-color: #dba55c;
+}
+.entry:nth-child(3n) span {
+  background: #e1e6fc;
+  color: #47598e;
+  border-color: #8d9fd3;
+}
+#sentences:not(.translated) small {
+  display: none;
+}
+#translation {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+#singleUnit {
+  margin-bottom: 12px;
+}
+#lesson #form {
+  margin-top: 18px;
+}
+#shelf:empty {
+  display: none;
+}
+@media (hover: hover) {
+  .entry:hover,
+  #shelf .entry:hover {
+    background: #f0faf4;
+  }
+}
+
+#summary article {
+  background: #124f41;
+  color: white;
+  border: 0;
+  padding: 18px;
+}
+.todayStats {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: #c4e6d9;
+}
+.todayStats b {
+  display: block;
+  color: white;
+  font-size: clamp(16px, 5vw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+#views {
+  display: flex;
+  background: #e6efea;
+  padding: 4px;
+  border-radius: 14px;
+  margin: 20px 0;
+}
+#views button {
+  flex: 1;
+  background: transparent;
+  padding: 5px 0;
+  font-size: 14px;
+  color: #526a61;
+  min-height: 40px;
+}
+#views [aria-pressed="true"] {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 4px #12382816;
+}
+#filters {
+  margin-bottom: 10px;
+}
+#metric,
+#period {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+#metric {
+  border-bottom: 1px solid #dce7df;
+  margin-bottom: 8px;
+}
+#filters button {
+  padding: 0 2px;
+  min-height: 44px;
+  background: transparent;
+  color: #546b63;
+  font-size: clamp(12px, 3.5vw, 15px);
+  border-radius: 0;
+}
+#metric button {
+  flex: auto;
+  border-bottom: 3px solid transparent;
+}
+#metric [aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+#period {
+  justify-content: flex-end;
+}
+#period button {
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+#period [aria-pressed="true"] {
+  background: #deefe6;
+  color: var(--green);
+}
+#views {
+  margin-bottom: 8px;
+}
+#method {
+  margin-top: 24px;
+  border-top: 1px solid #dce7df;
+  font-size: 13px;
+  color: #556e66;
+}
+#method summary,
+#graphs summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+#graphs article:has(> details):not(.reflection) {
+  padding: 4px 16px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+}
+#graphs .plot i {
+  border-radius: 5px 5px 0 0;
+  background: #99caba;
+}
+#graphs .plot div:last-child i {
+  background: #12674e;
+}
