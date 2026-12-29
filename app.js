@@ -1084,8 +1084,105 @@ function reviewLists(days, gains, stats) {
   more.onclick = appendBatch;
   appendBatch();
 }
+let dueDetailsOpen = false;
+let dueOpenHours = new Set();
+let dueScheduleKey = "";
+function todayDue(now) {
+  const today = stamp(now);
+  let ready = 0;
+  const later = [];
+  for (const q of data) {
+    const due = cards[id(q)]?.due;
+    if (!Number.isFinite(due)) continue;
+    if (due <= now) ready++;
+    else if (stamp(due) === today) later.push(due);
+  }
+  later.sort((a, b) => a - b);
+  return { ready, later };
+}
+function dueTime(due) {
+  return new Date(due + 9 * 3600000).toISOString().slice(11, 16);
+}
+function rememberDueDetails() {
+  const details = $("dueTodayDetails");
+  if (!details) return;
+  dueDetailsOpen = details.open;
+  dueOpenHours = new Set(
+    [...details.querySelectorAll("details[open][data-due-hour]")]
+      .map((el) => el.dataset.dueHour),
+  );
+}
+function renderDueToday(now) {
+  const { ready, later } = todayDue(now);
+  dueScheduleKey = stamp(now) + ":" + ready;
+  const hours = new Map();
+  for (const due of later) {
+    const time = dueTime(due);
+    const hour = time.slice(0, 2);
+    if (!hours.has(hour)) hours.set(hour, new Map());
+    const minutes = hours.get(hour);
+    minutes.set(time, (minutes.get(time) || 0) + 1);
+  }
+  const box = document.createElement("article");
+  box.id = "dueToday";
+  box.className = "due-today";
+  box.innerHTML = `<b>今日の復習予定 <span class="due-total">${ready + later.length}問</span></b>
+    <div class="due-today-stats">
+      <div class="due-ready">今すぐ復習できる<b>${ready}<span>問</span></b></div>
+      <div>今日これから期限<b>${later.length}<span>問</span></b></div>
+    </div>`;
+  if (later.length) {
+    const next = document.createElement("div");
+    next.className = "due-next";
+    next.textContent = "次の期限 " + dueTime(later[0]);
+    box.append(next);
+    const wrap = document.createElement("div");
+    const details = document.createElement("details");
+    details.id = "dueTodayDetails";
+    details.open = dueDetailsOpen;
+    details.innerHTML = '<summary>期限時刻の内訳</summary><small>日本時間・分単位</small>';
+    for (const [hour, minutes] of hours) {
+      const count = [...minutes.values()].reduce((a, b) => a + b, 0);
+      if (minutes.size === 1) {
+        const [time] = minutes.keys();
+        const row = document.createElement("div");
+        row.className = "due-hour-single";
+        row.innerHTML = `<span>${time}</span><b>${count}問</b>`;
+        details.append(row);
+      } else {
+        const group = document.createElement("details");
+        group.className = "due-hour";
+        group.dataset.dueHour = hour;
+        group.open = dueOpenHours.has(hour);
+        const times = [...minutes.keys()];
+        group.innerHTML = `<summary>${hour}時台 <small>${times[0]}–${times[times.length - 1]}</small><b>${count}問</b></summary>`;
+        for (const [time, n] of minutes) {
+          const row = document.createElement("div");
+          row.className = "due-minute";
+          row.innerHTML = `<span>${time}</span><b>${n}問</b>`;
+          group.append(row);
+        }
+        details.append(group);
+      }
+    }
+    wrap.append(details);
+    box.append(wrap);
+  } else {
+    const note = document.createElement("small");
+    note.textContent = "今日これから期限になる問題はありません。";
+    box.append(note);
+  }
+  $("graphs").append(box);
+}
+function refreshDueSchedule() {
+  if (document.hidden || $("records").hidden || !$("dueToday")) return;
+  const now = Date.now();
+  const { ready } = todayDue(now);
+  if (dueScheduleKey !== stamp(now) + ":" + ready) records();
+}
 function records() {
-  const today = stamp(Date.now()),
+  const now = Date.now(),
+    today = stamp(now),
     groups = new Map(),
     latest = new Map(),
     lookup = new Map();
@@ -1128,6 +1225,7 @@ function records() {
     </div></article>`;
   const view = $("views").querySelector('[aria-pressed="true"]').dataset.view;
   const metric = selectedFilter("metric");
+  rememberDueDetails();
   $("graphs").replaceChildren();
   $("filters").hidden = view === "units";
   $("metric").hidden = view !== "trend";
@@ -1157,6 +1255,7 @@ function records() {
     if (metric === "speed")
       plot("回答時間の中央値（秒）", days, series.map(median));
     if (metric === "due") {
+      renderDueToday(now);
       const future = Array.from({ length: 7 }, (_, j) => today + j * day);
       plot(
         "今後7日間の復習予定（問）",
@@ -1171,7 +1270,7 @@ function records() {
     const note = document.createElement("small");
     note.textContent =
       metric === "due"
-        ? "今日の予定には期限を過ぎた問題も含みます。"
+        ? "今すぐ復習できる件数には、期限を過ぎた問題も含みます。"
         : "全期間の累計回答数　" + history.length + "回";
     $("graphs").append(note);
     return;
@@ -1230,6 +1329,7 @@ new MutationObserver(() => {
 }).observe($("status"), { childList: true });
 setInterval(() => {
   if (!$("home").hidden) refresh();
+  else refreshDueSchedule();
 }, 15000);
 init();
 page("home");
@@ -1241,6 +1341,7 @@ if (
   page("prefs");
 
 function refreshTime() {
+  refreshDueSchedule();
   if (!document.hidden && (!$("home").hidden || !$("records").hidden))
     void journal.loadTime();
 }
