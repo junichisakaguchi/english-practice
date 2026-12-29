@@ -144,7 +144,8 @@
         </div>
         <div id="filters">
           <div id="metric" role="group" aria-label="グラフの項目">
-            <button value="time" aria-pressed="true">学習時間</button>
+            <button value="due" aria-pressed="true">復習予定</button>
+            <button value="time" aria-pressed="false">学習時間</button>
             <button value="answers" aria-pressed="false">回答数</button>
             <button
               value="rate"
@@ -154,7 +155,6 @@
               即答率
             </button>
             <button value="speed" aria-pressed="false">回答時間</button>
-            <button value="due" aria-pressed="false">復習予定</button>
           </div>
           <div id="period" role="group" aria-label="集計期間">
             <button value="7" aria-pressed="true">直近7日</button>
@@ -265,6 +265,6 @@
       </nav>
       <div role="status" id="status"></div>
     </main>
-    <script type="module" src="app.js?v=13"></script>
+    <script type="module" src="app.js?v=14"></script>
   </body>
 </html>
