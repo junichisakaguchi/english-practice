@@ -620,7 +620,13 @@ function page(name) {
     );
   if (name === "volume") drawVolume();
   if (name === "lesson") drawLesson();
-  if (name === "records") records();
+  if (name === "records") {
+    for (const button of $("views").children)
+      button.setAttribute("aria-pressed", String(button.dataset.view === "trend"));
+    for (const button of $("metric").children)
+      button.setAttribute("aria-pressed", String(button.value === "due"));
+    records();
+  }
   if (name === "home" || name === "records") void journal.loadTime();
   if (name === "home") {
     refresh();
