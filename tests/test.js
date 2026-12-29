@@ -24,7 +24,7 @@ const legacy = {
   data: [1, 2, 3].map((id) => ({
     id: "test" + id,
     ja: "架空" + id,
-    en: "Example " + id,
+    en: id === 2 ? "Example 2: Please lend me your pen." : "Example " + id,
     unit: "U",
   })),
   history: [
@@ -279,6 +279,7 @@ try {
   await p.click("[data-page=home]");
   await p.click("#resume");
   assert.equal(await p.innerText("#question"), "架空2");
+  assert.equal(await p.innerText("#pattern"), "SVOO");
   await p.route("**/rest/v1/rpc/practice_commit", (r) => r.abort());
   assert.equal(await p.isVisible("#answerTime"), false);
   await p.click("#reveal");
@@ -348,7 +349,9 @@ try {
     name: "mock.json",
     mimeType: "application/json",
     buffer: Buffer.from(
-      JSON.stringify([{ unit: "U", ja: "仮の問題", en: "Mock." }]),
+      JSON.stringify([
+        { unit: "U", ja: "仮の問題", en: "She gave a book to me." },
+      ]),
     ),
   });
   await pc.waitForFunction(
@@ -387,6 +390,7 @@ try {
   assert.equal(await p.locator("#sentences button").count(), 2);
   await p.click("#begin");
   assert.equal(await p.innerText("#question"), "編集済み");
+  assert.equal(await p.innerText("#pattern"), "SVO");
   console.log(
     "PASS persistent offline queue, reconnect, concurrent device conflict, resolution, bulk import, edit, add, material filtering",
   );

@@ -341,6 +341,33 @@ $("stop").onclick = stopAudio;
   };
 });
 
+// Use the target construction, including when review hides the unit name.
+function patternHint({ unit, en }) {
+  if (/\bSVOO\b/i.test(unit)) return "SVOO";
+  if (/\bSVO\s*[＋+]\s*(?:to|for)\b/i.test(unit)) return "SVO";
+  // Only the embedded phrase alternates in these exercises.
+  if (/\bto give to my brother\b/i.test(en)) return "give の部分は SVO";
+  if (/\bteaching Japanese to foreigners\b/i.test(en))
+    return "teaching の部分は SVO";
+  const clause = en.split(/[.!?—]/)[0];
+  if (
+    /\b(?:give|gave|lend|lent|show|showed|send|sent|bring|brought|teach|taught|tell|told|buy|bought|make|made|cook|cooked) (?:\(get\) )?(?:me|you|him|her|us|them) (?:a|an|the|some|my|your|his|her|our|their|this|that)\b/i.test(
+      clause,
+    )
+  )
+    return "SVOO";
+  if (
+    /\b(?:give|gave|lend|lent|show|showed|send|sent|bring|brought|teach|taught|tell|told) .+ to (?:me|you|him|her|us|them)$/i.test(
+      clause,
+    ) ||
+    /\b(?:buy|bought|make|made|cook|cooked) .+ for (?:me|you|him|her|us|them)$/i.test(
+      clause,
+    )
+  )
+    return "SVO";
+  return "";
+}
+
 function show() {
   stopAudio();
   if (i === queue.length) return finish();
@@ -352,6 +379,11 @@ function show() {
   $("hint").textContent = ["unit", "random"].includes(mode)
     ? queue[i].unit
     : "";
+  const pattern = patternHint(queue[i]);
+  $("pattern").hidden = !pattern;
+  $("pattern").textContent = pattern;
+  if (pattern && $("hint").textContent.includes(pattern))
+    $("hint").textContent = "";
   $("question").textContent = queue[i].ja;
   $("answerTime").hidden = true;
   $("reveal").hidden = false;
