@@ -908,6 +908,9 @@ function finish() {
     "</p>" +
     breakdown(rows) +
     "</article>";
+  $("again").textContent = ["unit", "random"].includes(mode)
+    ? "同じ単元をもう一度"
+    : "次の練習を始める";
   $("again").onclick = () => {
     if (mode === "due" && !dueCount()) {
       $("mode").value = "unit";
