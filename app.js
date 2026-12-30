@@ -892,6 +892,17 @@ function breakdown(rows) {
     )
     .join("");
 }
+function nextUnitTarget() {
+  if (!["unit", "random"].includes(mode) || !queue.length) return null;
+  const books = new Set(queue.map(book));
+  const material = books.size === 1 ? book(queue[0]) : "";
+  const units = [...new Set(data
+    .filter((q) => !material || book(q) === material)
+    .map((q) => q.unit))];
+  const current = units.indexOf(queue[0].unit);
+  if (current < 0 || current + 1 >= units.length) return null;
+  return { material, unit: units[current + 1] };
+}
 function finish() {
   const rows = history.slice(-i);
   $("result").innerHTML =
@@ -911,6 +922,16 @@ function finish() {
   $("again").textContent = ["unit", "random"].includes(mode)
     ? "同じ単元をもう一度"
     : "次の練習を始める";
+  const next = nextUnitTarget();
+  $("nextUnit").hidden = !next;
+  $("nextUnit").textContent = next
+    ? "次の単元へ： " + next.unit + "　→"
+    : "次の単元へ";
+  $("nextUnit").onclick = next ? () => {
+    Object.assign(settings, next, { mode });
+    init();
+    begin(mode);
+  } : null;
   $("again").onclick = () => {
     if (mode === "due" && !dueCount()) {
       $("mode").value = "unit";
